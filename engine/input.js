@@ -20,7 +20,7 @@ export class Input {
     target.addEventListener('keydown', (e) => {
       const b = KEYS[e.code];
       if (!b || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target.closest?.('textarea, input, select')) return;
+      if (e.target.closest?.('textarea, input, select, dialog')) return;
       if (e.target.closest?.('button, a') && (e.code === 'Space' || e.code === 'Enter')) return;
       e.preventDefault();
       if (!e.repeat) this.press(b, e.code);

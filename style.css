@@ -34,10 +34,25 @@ kbd { font: 600 13px/1 "Work Sans", system-ui, sans-serif; background: #fff; bor
 #editor label { font-weight: 600; }
 textarea { flex: 1; min-height: 240px; resize: none; border: 0; border-radius: 8px; padding: 14px; background: var(--glass); color: #f3ead8; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; tab-size: 2; }
 #report { margin: 0; max-height: 9em; overflow: auto; white-space: pre-wrap; font: 14px/1.5 "Work Sans", system-ui, sans-serif; }
-#report.bad { background: #fff; color: #8c1024; padding: 10px 12px; border-radius: 8px; font-weight: 600; }
+dialog { width: min(620px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 0; border-radius: 14px; padding: 16px; background: var(--shell); color: var(--ink); box-shadow: 0 8px 0 var(--edge); }
+dialog::backdrop { background: rgb(20 18 20 / .7); }
+dialog .bar:first-child { justify-content: space-between; }
+h2 { margin: 0; font: 700 26px/1.1 "Pixelify Sans", "Courier New", monospace; color: var(--ground); }
+#games { list-style: none; margin: 14px 0; padding: 0; }
+#games li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; border-top: 2px solid var(--edge); }
+#games div { flex: 1 1 200px; overflow-wrap: anywhere; }
+#games small { display: block; font-size: 14px; }
+#pick, #question button:first-of-type { background: var(--gold); }
+#question { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+#question[hidden] { display: none; }
+#question button { padding: 12px 14px; line-height: 1.3; }
+#question p, #note { margin: 0; white-space: pre-wrap; }
+#note { margin-top: 12px; }
+#note:empty { display: none; }
+#note.bad, #report.bad { background: #fff; color: #8c1024; padding: 10px 12px; border-radius: 8px; font-weight: 600; }
 :fullscreen#console { max-width: none; height: 100%; margin: 0; border-radius: 0; box-shadow: none; background: var(--glass); padding: 0; gap: 0; }
 :fullscreen#console header, :fullscreen#console #keys { display: none; }
 @media (max-width: 1000px) { main:has(#editor:not([hidden])) { flex-direction: column; } main:has(#editor:not([hidden])) #console { flex: none; height: 78dvh; } #console { max-width: none; } #editor { max-width: none; flex: none; } }
 @media (pointer: coarse) { #pads { display: flex; } #keys { display: none; } }
-@media (max-width: 600px) { main { padding: 0; } #console { border-radius: 0; height: 100dvh; padding: 10px; margin: 0; box-shadow: none; } h1 { font-size: 26px; } nav { gap: 6px; } nav button { padding: 0 10px; font-size: 14px; } #editor { border-radius: 0; } }
+@media (max-width: 600px) { #games div { flex-basis: 100%; } main { padding: 0; } #console { border-radius: 0; height: 100dvh; padding: 10px; margin: 0; box-shadow: none; } h1 { font-size: 26px; } nav { gap: 6px; } nav button { padding: 0 10px; font-size: 14px; } #editor { border-radius: 0; } }
 @media (max-height: 520px) and (pointer: coarse) { main { padding: 0; } #console { height: 100dvh; min-height: 0; position: relative; padding: 0; background: var(--glass); border-radius: 0; margin: 0; box-shadow: none; } header { position: absolute; right: 4px; top: 4px; z-index: 2; } h1, #full, #edit { display: none; } #pads { position: absolute; inset: auto 8px 8px; padding: 0; } .start { position: absolute; right: 8px; bottom: 120px; } #dpad i { background: #3b3539; } #dpad::after { background: #6d6468; } .start { background: #3b3539; } }

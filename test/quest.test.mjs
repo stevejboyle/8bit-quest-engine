@@ -6,6 +6,7 @@ import { gather, compile } from '../quest/compile.js';
 import { commands, compileBlock } from '../quest/commands.js';
 import { behaviors } from '../engine/behaviors.js';
 import { reader } from '../scripts/files.mjs';
+import { readPack, writePack, titleOf, fileName } from '../quest/pack.js';
 import { wrap } from '../engine/ui.js';
 import { parseChannel } from '../engine/audio.js';
 
@@ -112,4 +113,27 @@ test('every behavior, trait and kind of item is in the guide', async () => {
   const list = (re) => [...re.exec(source)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
   const kinds = list(/const ITEM_USES = \[(.*)\];/), traits = list(/flags: \[('grabs'.*?)\]/);
   for (const word of [...Object.keys(behaviors), ...kinds.filter((k) => k !== 'keepsake'), ...traits]) assert.match(guide, new RegExp('`[^`\\n]*\\b' + word + '\\b'), word);
+});
+
+test('a package gives back exactly what went in', async () => {
+  const odd = { ...files, 'empty.quest': '', 'part two/caf\u00e9.quest': '// na\u00efve \u2603\r\n' };
+  assert.deepEqual(await readPack(await writePack(odd)), odd);
+  assert.equal(titleOf(files), 'Lantern Hollow');
+  assert.equal(fileName('Caf\u00e9: The 2nd Quest!'), 'cafe-the-2nd-quest.qpkg');
+});
+
+test('a package can be a zipped folder, with the clutter a Mac adds', async () => {
+  const zipped = await writePack({ 'My Game/main.quest': 'game "X"', 'My Game/bits/a.quest': 'a', '__MACOSX/My Game/._main.quest': 'junk', 'My Game/notes.txt': 'hello', 'stray.quest': 'b' });
+  assert.deepEqual(await readPack(zipped), { 'main.quest': 'game "X"', 'bits/a.quest': 'a' });
+});
+
+test('explains a package it cannot open', async () => {
+  const good = await writePack({ 'main.quest': 'game "X" // '.repeat(50) });
+  await assert.rejects(readPack(new TextEncoder().encode('not a zip')), /isn't a quest package/);
+  await assert.rejects(readPack(await writePack({ 'other.quest': 'x' })), /no main\.quest/);
+  const hurt = good.slice(); hurt[45] ^= 255;
+  await assert.rejects(readPack(hurt), /damaged/);
+  const lying = good.slice(), v = new DataView(lying.buffer), at = v.getUint32(lying.length - 6, true);
+  v.setUint32(at + 24, 5, true);
+  await assert.rejects(readPack(lying), /larger than it claims/);
 });

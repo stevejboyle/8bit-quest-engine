@@ -1,24 +1,17 @@
 // Starts the game, and runs the page around the screen: sound, full screen, touch pad and script editor.
 import { Engine } from './engine/engine.js';
 import { addScreens } from './engine/screens.js';
+import { SaveSlot } from './engine/state.js';
 import { gather, compile } from './quest/compile.js';
+import { ENTRY } from './quest/pack.js';
+import { library, loadBuiltIn } from './library.js';
+import { addShelf } from './shelf.js';
 
-const ENTRY = 'main.quest';
-// Another game's folder can be played with ?game=workshop. It can use any file from game/ too.
-const FOLDER = /^[\w-]+$/.exec(new URLSearchParams(location.search).get('game') || '')?.[0] || 'game';
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen'), problem = $('problem');
-// The single-file build carries its scripts inside the page. Otherwise they are fetched from game/.
-const original = async (name) => {
-  const packed = globalThis.QUEST_FILES;
-  if (packed) { if (!(name in packed)) throw new Error('missing'); return packed[name]; }
-  let r = await fetch(`${FOLDER}/${name}`, { cache: 'no-store' });
-  if (!r.ok && FOLDER !== 'game' && name !== ENTRY) r = await fetch(`game/${name}`, { cache: 'no-store' });
-  if (!r.ok) throw new Error(r.status);
-  return r.text();
-};
 
-let engine, game, files = {}, edits = {};
+// `current` is the game from the library that is playing, `edits` the script changes made to it here.
+let engine, game, current, files = {}, edits = {}, held = false;
 
 function showProblem(e) {
   problem.textContent = e ? e.message : '';
@@ -28,7 +21,7 @@ function showProblem(e) {
 
 // Loads the scripts. With `keep`, the hero carries on from where they stand.
 async function boot(keep) {
-  const next = await gather(ENTRY, async (name) => edits[name] ?? original(name));
+  const next = await gather(ENTRY, async (name) => edits[name] ?? current.read(name));
   const { game: g, warnings } = compile(next);
   files = next;
   const world = keep && game?.world?.(), state = world?.state;
@@ -39,13 +32,14 @@ async function boot(keep) {
   engine = new Engine(canvas, { sprites: g.sprites, palettes: g.palettes, songs: g.songs, sfx: g.sfx });
   if (input) { engine.input = input; input.releaseAll(); input.onFirst = () => engine.audio.unlock(); } else engine.input.attach(window);
   engine.audio.setMuted(!!muted);
-  game = addScreens(engine, g);
+  game = addScreens(engine, g, new SaveSlot(library.saveKey(current.id)));
   game.world = () => engine.scenes.find((s) => s.player);
   if (state) {
     try { game.play(structuredClone(state)); } catch { game.play({ ...structuredClone(state), at: g.start(), checkpoint: g.start() }); }
   } else game.title_();
   if (keep) engine.audio.unlock();
   engine.start();
+  held = false;
   globalThis.quest = { engine, game };
   document.title = document.querySelector('h1').textContent = g.title;
   showProblem(null);
@@ -71,7 +65,7 @@ $('full').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else $('console').requestFullscreen?.()?.catch(() => {});
 };
-document.addEventListener('visibilitychange', () => { engine?.input.releaseAll(); engine?.audio.suspend(document.hidden); });
+document.addEventListener('visibilitychange', () => { engine?.input.releaseAll(); engine?.audio.suspend(document.hidden || held); });
 
 // ---- touch pad ----
 for (const el of document.querySelectorAll('[data-btn]')) {
@@ -99,11 +93,9 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEv
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('#pads')) e.preventDefault(); });
 
 // ---- script editor ----
-const DRAFT = 'quest-drafts' + (FOLDER === 'game' ? '' : ':' + FOLDER);
-try { edits = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch { edits = {}; }
-const keepDrafts = () => { try { localStorage.setItem(DRAFT, JSON.stringify(edits)); } catch { /* private window */ } };
+const keepDrafts = () => library.setEdits(current.id, edits);
 const text = $('script'), pick = $('file'), report = $('report');
-let open = FOLDER === 'game' ? 'village.quest' : ENTRY;
+let open = ENTRY;
 
 function listFiles() {
   pick.replaceChildren(...Object.keys(files).map((f) => new Option(f in edits ? `${f} (changed)` : f, f, false, f === open)));
@@ -111,12 +103,12 @@ function listFiles() {
 function openFile(name) { open = name; text.value = edits[name] ?? files[name] ?? ''; text.scrollTop = 0; $('undo').disabled = !(name in edits); }
 function say(lines, bad) { report.textContent = lines; report.className = bad ? 'bad' : ''; }
 
-$('edit').onclick = () => {
-  const on = $('editor').hidden;
+function showEditor(on) {
   $('editor').hidden = !on;
   $('edit').setAttribute('aria-expanded', on);
   if (on) { if (!(open in files)) open = ENTRY; listFiles(); openFile(open); $('editor').scrollIntoView({ block: 'nearest' }); }
-};
+}
+$('edit').onclick = () => showEditor($('editor').hidden);
 pick.onchange = () => openFile(pick.value);
 text.oninput = () => { edits[open] = text.value; $('undo').disabled = false; keepDrafts(); };
 text.onkeydown = (e) => {
@@ -139,18 +131,62 @@ $('run').onclick = async () => {
     }
   }
 };
-$('undo').onclick = async () => { delete edits[open]; keepDrafts(); try { files[open] = await original(open); } catch { /* a file made in the editor */ } openFile(open); listFiles(); say('This file is back to the original. Press Run to play it.', false); };
+$('undo').onclick = async () => { delete edits[open]; keepDrafts(); try { files[open] = await current.read(open); } catch { /* a file made in the editor */ } openFile(open); listFiles(); say('This file is back to the original. Press Run to play it.', false); };
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(text.value); say(`Copied ${open}.`); } catch { text.select(); say('Press Ctrl+C or Cmd+C to copy the selected script.'); }
 };
 
-boot(false).catch(async (e) => {
-  // A broken draft must never lock anyone out: say what is wrong and start the original instead.
-  if (!Object.keys(edits).length) return showProblem(e);
-  const mine = edits;
-  edits = {};
-  try { await boot(false); } catch (e2) { return showProblem(e2); } finally { edits = mine; }
+// ---- switching games ----
+async function play(next) {
+  current = next;
+  edits = library.edits(next);
+  files = {};
+  game = null;
+  open = ENTRY;
+  library.setLast(next.id);
+  say('Change something, then press Run (Ctrl or Cmd + Enter). You stay where you are in the game.');
+  try { await boot(false); } catch (e) { await rescue(e); }
+  if (!$('editor').hidden) showEditor(true);
+}
+
+// A broken script must never lock anyone out: say what is wrong, and start the original if a change broke it.
+async function rescue(e) {
+  let why = e.message;
+  if (Object.keys(edits).length) {
+    const mine = edits;
+    edits = {};
+    try { await boot(false); why = `Your changed script has a problem, so the original is running.\n${why}`; } catch { engine?.stop(); showProblem(e); } finally { edits = mine; }
+  } else { engine?.stop(); engine?.audio.stop(); showProblem(e); }
+  // Even a game that can't start can be mended in the editor.
+  if (!files[ENTRY] && current.files) files = { ...current.files };
+  if (!files[ENTRY]) return;
   if (e.at?.file in files) open = e.at.file;
-  say(`Your changed script has a problem, so the original is running.\n${e.message}`, true);
-  $('edit').click();
+  document.title = document.querySelector('h1').textContent = current.id;
+  showEditor(true);
+  say(why, true);
+}
+
+addShelf({
+  current: () => current,
+  async play(next) {
+    // The address may name another game, so drop that before a refresh brings it back.
+    try { if (location.search) history.replaceState(null, '', location.pathname); } catch { /* not allowed here */ }
+    await play(next);
+    canvas.focus();
+  },
+  // 'yes' if progress would be lost by leaving now, or 'busy' if it also can't be saved right now.
+  unsaved() {
+    const w = game?.world?.();
+    if (!w || w.state.hp <= 0 || library.progress(current.id)?.frames === w.state.frames) return '';
+    return w.busy ? 'busy' : 'yes';
+  },
+  save() { const w = game.world(); w.markSpot(); return game.save(w); },
+  hold() { if (held) return; held = true; engine?.stop(); engine?.input.releaseAll(); engine?.audio.suspend(true); },
+  release() { if (!held) return; held = false; engine?.audio.suspend(false); if (game) engine?.start(); },
 });
+
+loadBuiltIn().then(async (last) => {
+  const games = await library.list();
+  if (!games.length) throw new Error('There are no games here. Open a .qpkg file from the Games button.');
+  await play(games.find((g) => g.id === last) || games[0]);
+}).catch(showProblem);

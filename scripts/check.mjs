@@ -1,10 +1,9 @@
-// Checks a game's scripts without opening a browser: node scripts/check.mjs [folder]
-import { reader } from './files.mjs';
-import { gather, compile } from '../quest/compile.js';
+// Checks a game's scripts without opening a browser: node scripts/check.mjs [folder or file.qpkg]
+import { gameFiles } from './files.mjs';
+import { compile } from '../quest/compile.js';
 
-const dir = process.argv[2] || 'game';
 try {
-  const files = await gather('main.quest', reader(dir));
+  const files = await gameFiles(process.argv[2] || 'game');
   const { game, warnings } = compile(files);
   warnings.forEach((w) => console.log('Check: ' + w));
   const n = (o) => Object.keys(o).length;

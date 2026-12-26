@@ -4,6 +4,8 @@ A game is a set of `.quest` text files. The engine starts at `game/main.quest` a
 
 **Trying changes.** On the game page press **Edit script**, change something, and press **Run** (Ctrl or Cmd + Enter). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file. Or edit the files directly and refresh. `npm run check` checks every file without a browser.
 
+**Sharing a game.** `npm run pack -- FOLDER`, or **Games** then **Save as .qpkg** on the page, puts all of a game's scripts in one `.qpkg` file. It's an ordinary zip, and it holds everything the game includes, `art.quest` and all.
+
 **The rules**
 
 - Indent with spaces. Lines indented under another line belong to it.
