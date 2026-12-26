@@ -1,0 +1,45 @@
+// What the hero can carry, and what gets in the way.
+
+item sword "Old Sword" sprite=sword palette=steel
+  found "You got the Old Sword! Press A to swing it. While your health is full, it throws a bolt of light."
+
+item bombs "Bombs" sprite=bomb palette=bomb use=bomb amount=4
+  found "You got # Bombs! Press B to set one down, then stand back. Weak walls won't last."
+
+item tonic "Red Tonic" sprite=potion palette=potion
+  found "You got a Red Tonic! Press B to drink it and fill every heart."
+  on use
+    if health >= max_health
+      narrate "You feel fine already. Better to save it."
+    else
+      take tonic
+      heal all
+      narrate "Warmth spreads to your fingertips."
+
+item coin "Coin" sprite=coin palette=gold use=coins sound=coin
+  found "You got # coins!"
+
+item heart "Heart" sprite=smallHeart palette=heart use=heal amount=2 sound=heal
+
+item smallkey "Small Key" sprite=key palette=steel use=key
+  found "You got a Small Key! It opens one locked door."
+
+item gatekey "Hollow Key" sprite=key palette=gold
+  found "You got the Hollow Key! There is a gate in the cliffs north of the village."
+
+item vessel "Heart Vessel" sprite=vessel palette=heart use=heart
+  found "You got a Heart Vessel! You can hold one more heart."
+
+item flame "Lantern Flame" sprite=relic palette=relic
+  found "You got the Lantern Flame! It is warm, and it hums. Elder Moss will want this back."
+
+enemy slime sprites=slime1,slime2 palette=slimeGreen health=2 behavior=hop speed=0.8 drops=heart:25,coin:35
+enemy redslime sprites=slime1,slime2 palette=slimeRed health=3 behavior=hop speed=1.1 drops=heart:35,coin:40,bombs:15
+enemy bat sprites=bat1,bat2 palette=bat health=1 behavior=fly speed=1.1 drops=heart:20,coin:20
+enemy bones sprites=bones palette=bone health=3 behavior=walk speed=0.7 shoots=95 drops=heart:30,coin:30,bombs:20
+enemy thorn sprites=thornShut,thornOpen palette=thorn health=2 behavior=turret shoots=150 drops=heart:40,coin:40
+
+enemy gloopking sprites=king1,king2 palette=king palette2=kingAngry health=14 touch=2 behavior=leap summons=slime
+  on defeat
+    music none
+    set king_beaten

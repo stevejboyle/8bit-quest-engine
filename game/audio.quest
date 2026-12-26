@@ -1,0 +1,117 @@
+// Music and sound effects. Each step of a song is an eighth note:
+// c4 plays a note, . holds it, - is silence. Drums use k (kick), s (snare), h (hat).
+
+song title bpm=96
+  lead    a4 . . e5 d5 . c5 b4 | c5 . . a4 e4 . . . | f4 . . a4 c5 . b4 a4 | b4 . . . g#4 . . .
+  lead    a4 . . e5 d5 . e5 f5 | e5 . . c5 a4 . . . | d5 . c5 b4 c5 . b4 . | a4 . . . . . - -
+  harmony a3 c4 e4 c4 a3 c4 e4 c4 | a3 c4 e4 c4 a3 c4 e4 c4 | f3 a3 c4 a3 f3 a3 c4 a3 | e3 g#3 b3 g#3 e3 g#3 b3 g#3
+  harmony a3 c4 e4 c4 a3 c4 e4 c4 | a3 c4 e4 c4 a3 c4 e4 c4 | d3 f3 a3 f3 e3 g#3 b3 g#3 | a3 c4 e4 c4 a3 c4 e4 c4
+  bass    a2 . . . e2 . . . | a2 . . . e2 . . . | f2 . . . c3 . . . | e2 . . . b2 . . .
+  bass    a2 . . . e2 . . . | a2 . . . e2 . . . | d3 . . . e3 . . . | a2 . . . . . . .
+
+song village bpm=108
+  lead    e5 . d5 c5 g4 . c5 . | d5 . c5 a4 g4 . . . | a4 . c5 a4 g4 . e4 . | f4 . e4 f4 d4 . . .
+  lead    e5 . d5 c5 g4 . c5 . | d5 . e5 f5 e5 . . c5 | a4 . b4 c5 d5 . b4 . | c5 . . . . . - -
+  harmony c4 e4 g4 e4 c4 e4 g4 e4 | f3 a3 c4 a3 c4 e4 g4 e4 | f3 a3 c4 a3 c4 e4 g4 e4 | d3 f3 a3 f3 g3 b3 d4 b3
+  harmony c4 e4 g4 e4 c4 e4 g4 e4 | f3 a3 c4 a3 c4 e4 g4 e4 | f3 a3 c4 a3 g3 b3 d4 b3 | c4 e4 g4 e4 c4 - - -
+  bass    c3 . g2 . c3 . g2 . | f2 . c3 . c3 . g2 . | f2 . c3 . c3 . g2 . | d3 . a2 . g2 . b2 .
+  bass    c3 . g2 . c3 . g2 . | f2 . c3 . c3 . g2 . | f2 . c3 . g2 . d3 . | c3 . g2 . c3 . . .
+
+song wilds bpm=138
+  lead    d5 . . a4 d5 e5 f5 . | e5 . c5 . g4 . . . | a#4 . . d5 f5 . e5 d5 | c5 . a4 . a4 . . .
+  lead    d5 . . a4 d5 e5 f5 . | g5 . e5 . c5 . . . | a#4 . c5 . d5 . e5 . | d5 . . . . . d5 -
+  harmony f4 - f4 f4 - f4 f4 - | e4 - e4 e4 - e4 e4 - | d4 - d4 d4 - d4 d4 - | c4 - c4 c4 - c#4 c#4 -
+  harmony f4 - f4 f4 - f4 f4 - | e4 - e4 e4 - e4 e4 - | d4 - d4 d4 - e4 e4 - | f4 - f4 f4 - f4 f4 -
+  bass    d3 . d3 a2 d3 . a2 . | c3 . c3 g2 c3 . g2 . | a#2 . a#2 f2 a#2 . f2 . | a2 . a2 e2 a2 . c#3 .
+  bass    d3 . d3 a2 d3 . a2 . | c3 . c3 g2 c3 . g2 . | a#2 . a#2 f2 c3 . g2 . | d3 . d3 a2 d3 . a2 .
+  drums   k h s h k k s h
+
+song hollow bpm=92
+  lead    e4 . . . g4 . f#4 . | e4 . . . b3 . . . | c4 . . . e4 . d#4 . | b3 . . . . . - -
+  lead    e4 . . . g4 . f#4 . | a4 . . . g4 . f#4 . | g4 . e4 . f#4 . d#4 . | e4 . . . . . - -
+  harmony e3 - b3 - e3 - b3 - | e3 - b3 - e3 - b3 - | c3 - g3 - c3 - g3 - | b2 - f#3 - b2 - f#3 -
+  bass    e2 . . . . . . . | g2 . . . . . . . | c2 . . . . . . . | b2 . . . a2 . . .
+
+song boss bpm=168
+  lead    a4 a4 - c5 . a4 d5 . | d#5 . d5 c5 a4 . - - | a4 a4 - c5 . a4 e5 . | d#5 . d5 c5 a4 . g4 .
+  lead    f4 f4 - a4 . f4 a#4 . | b4 . a#4 a4 f4 . - - | e5 . d#5 . e5 . b4 . | g#4 . b4 . e5 . . .
+  harmony a3 - a3 a3 - a3 a3 a3 | a3 - a3 a3 - a3 g3 g3 | a3 - a3 a3 - a3 a3 a3 | a3 - a3 a3 - a3 g3 g3
+  harmony f3 - f3 f3 - f3 f3 f3 | f3 - f3 f3 - f3 f3 f3 | e3 - e3 e3 - e3 e3 e3 | e3 - e3 e3 - e3 g#3 g#3
+  bass    a2 a2 a3 a2 a2 a3 a2 a2 | a2 a2 a3 a2 a2 a3 g2 g2 | a2 a2 a3 a2 a2 a3 a2 a2 | a2 a2 a3 a2 a2 a3 g2 g2
+  bass    f2 f2 f3 f2 f2 f3 f2 f2 | f2 f2 f3 f2 f2 f3 f2 f2 | e2 e2 e3 e2 e2 e3 e2 e2 | e2 e2 e3 e2 g#2 g#2 b2 b2
+  drums   k h s h k k s s
+
+// ---- effects ----  pitch, end pitch, then at= (delay), for= (length), volume=
+sound blip
+  pulse 660 for=0.02 volume=0.05
+sound move
+  pulse 520 for=0.03 volume=0.08
+sound ok
+  pulse 660 for=0.05 volume=0.1
+  pulse 990 at=0.05 for=0.08 volume=0.1
+sound back
+  pulse 440 for=0.05 volume=0.1
+  pulse 330 at=0.05 for=0.07 volume=0.1
+sound deny
+  pulse 150 for=0.14 volume=0.12
+sound sword
+  noise 1.8 for=0.09 volume=0.14
+  pulse 900 300 for=0.08 volume=0.06
+sound hit
+  pulse 320 120 for=0.09 volume=0.14
+  noise 1 for=0.05 volume=0.12
+sound hurt
+  pulse 260 90 for=0.2 volume=0.17 duty=0.125
+sound defeat
+  noise 0.7 for=0.2 volume=0.17
+  pulse 500 60 for=0.2 volume=0.1
+sound clink
+  pulse 1800 for=0.04 volume=0.08
+  pulse 2400 at=0.03 for=0.05 volume=0.07
+sound coin
+  pulse 988 for=0.05 volume=0.1
+  pulse 1319 at=0.05 for=0.16 volume=0.1
+sound heal
+  pulse 660 for=0.06 volume=0.1
+  pulse 880 at=0.06 for=0.06 volume=0.1
+  pulse 1175 at=0.12 for=0.12 volume=0.1
+sound open
+  pulse 200 400 for=0.12 volume=0.1
+sound fanfare
+  pulse 523 for=0.08 volume=0.12
+  pulse 659 at=0.09 for=0.08 volume=0.12
+  pulse 784 at=0.18 for=0.08 volume=0.12
+  pulse 1047 at=0.27 for=0.4 volume=0.12
+  triangle 262 at=0.27 for=0.4 volume=0.25
+sound secret
+  pulse 784 for=0.07 volume=0.1
+  pulse 740 at=0.08 for=0.07 volume=0.1
+  pulse 622 at=0.16 for=0.07 volume=0.1
+  pulse 440 at=0.24 for=0.07 volume=0.1
+  pulse 830 at=0.32 for=0.07 volume=0.1
+  pulse 1047 at=0.4 for=0.07 volume=0.1
+  pulse 1319 at=0.48 for=0.2 volume=0.1
+sound unlock
+  noise 1.5 for=0.05 volume=0.14
+  pulse 220 440 at=0.06 for=0.12 volume=0.12
+sound shut
+  noise 0.4 for=0.18 volume=0.2
+  triangle 110 50 for=0.15 volume=0.35
+sound push
+  noise 0.25 for=0.25 volume=0.12
+sound blast
+  noise 0.3 for=0.6 volume=0.35
+  triangle 120 30 for=0.4 volume=0.45
+sound shoot
+  pulse 700 350 for=0.08 volume=0.09
+sound leap
+  triangle 120 380 for=0.22 volume=0.3
+sound thud
+  triangle 130 40 for=0.2 volume=0.5
+  noise 0.3 for=0.2 volume=0.2
+sound stairs
+  noise 0.8 for=0.06 volume=0.12
+  noise 0.7 at=0.12 for=0.06 volume=0.12
+  noise 0.6 at=0.24 for=0.06 volume=0.12
+sound fall
+  pulse 600 80 for=0.9 volume=0.14

@@ -1,0 +1,76 @@
+// The heartbeat: a fixed 60 steps a second, and a stack of scenes.
+// Only the top scene updates. Scenes marked `overlay` let the scene beneath show through.
+import { Gfx } from './gfx.js';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+
+const STEP = 1000 / 60;
+
+export class Engine {
+  constructor(canvas, assets) {
+    this.gfx = new Gfx(canvas, assets);
+    this.input = new Input();
+    this.audio = new Audio(assets);
+    this.input.onFirst = () => this.audio.unlock();
+    this.scenes = [];
+    this.frame = 0;
+    this.fadeLevel = 0;
+    this.fading = null;
+  }
+
+  push(scene) { this.scenes.push(scene); scene.enter?.(this); return scene; }
+  remove(scene) { this.scenes = this.scenes.filter((s) => s !== scene); }
+  replaceAll(scene) { this.scenes = []; this.push(scene); }
+  get top() { return this.scenes[this.scenes.length - 1]; }
+
+  // Fades to black, runs `middle` while the screen is dark, then fades back in.
+  async transition(middle, frames = 16) {
+    await this.fadeTo(1, frames);
+    await middle();
+    await this.fadeTo(0, frames);
+  }
+  fadeTo(target, frames) {
+    return new Promise((done) => { this.fading = { from: this.fadeLevel, target, frames, n: 0, done }; });
+  }
+  wait(frames) { return new Promise((done) => { (this.waits ||= []).push({ at: this.frame + frames, done }); }); }
+
+  step() {
+    this.frame++;
+    this.input.step();
+    if (this.waits?.length) {
+      const due = this.waits.filter((w) => w.at <= this.frame);
+      this.waits = this.waits.filter((w) => w.at > this.frame);
+      due.forEach((w) => w.done());
+    }
+    if (this.fading) {
+      const f = this.fading;
+      f.n++;
+      this.fadeLevel = f.from + (f.target - f.from) * f.n / f.frames;
+      if (f.n >= f.frames) { this.fadeLevel = f.target; this.fading = null; f.done(); }
+      return;
+    }
+    if (!this.fadeLevel) this.top?.update?.(this);
+  }
+
+  draw() {
+    let from = this.scenes.length - 1;
+    while (from > 0 && this.scenes[from].overlay) from--;
+    this.gfx.clear();
+    for (let i = Math.max(0, from); i < this.scenes.length; i++) this.scenes[i].draw(this.gfx, this);
+    this.gfx.fade(this.fadeLevel);
+  }
+
+  start() {
+    let last = performance.now(), owed = 0;
+    const tick = (t) => {
+      owed = Math.min(owed + t - last, STEP * 5);
+      last = t;
+      // Allow a little slack so a 60 Hz screen gets exactly one step per frame.
+      while (owed >= STEP - 1) { this.step(); owed = Math.max(0, owed - STEP); }
+      this.draw();
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+  }
+  stop() { cancelAnimationFrame(this.raf); }
+}

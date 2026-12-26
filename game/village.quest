@@ -1,0 +1,130 @@
+// The village and the insides of its houses.
+
+room village
+  art
+    TTTTTT.::.TTTTTT
+    T......::......T
+    T.RRRR.::.RRRR.T
+    T.RRRR.::.RRRR.T
+    T.HDWH.::.HWDH.T
+    .,.:...::...:.*.
+    ::::::::::::::::
+    T.*....::....*.T
+    T..~~..::..*...T
+    T.~~~~..*...*..T
+    T..~~..........T
+    TTTTTTTTTTTTTTTT
+  warp 3 4 -> home 7 8 up
+  warp 12 4 -> shop 7 8 up
+  sign 9 5 "North: the Hollow gate. West: Tangle Wood. East: Gull Shore."
+
+  npc 9 8 "Elder Moss" sprites=elder palette=elder id=elder
+    if has flame
+      say "That glow... is it? You found the flame!"
+      run flame_returns
+    else if king_beaten
+      say "You beat the Gloop King? Then the flame must be near where it fell!"
+    else if has gatekey
+      say "That is the Hollow Key! The gate is north of here, in the cliffs."
+      say "The Gloop King sleeps deep inside. Strike it when it lands."
+    else if not has sword
+      say "Going out like that? There is a sword in the chest at your house. Take it."
+    else if not met_elder
+      set met_elder
+      say "So you woke up too. The Gloop King took our lantern flame down into the Hollow."
+      say "The gate is locked, and I dropped the key running through Tangle Wood, west of here."
+      ask "Will you go after the flame?"
+        option "I will"
+          say "Brave soul! Clear the wood of slimes and the key should turn up."
+        option "Do I have to?"
+          say "Well... no. But it gets very dark at night. Look for the key in Tangle Wood, to the west."
+    else
+      say "The Hollow Key is in Tangle Wood, west of here. Clear out the slimes and look around."
+
+  npc 4 7 "Pip" sprites=folk palette=folkGreen roam=1
+    if has bombs
+      say "Whoa, bombs! There is a cracked cliff up in the north-east. Just saying."
+    else if rolled_dice >= 3
+      say "No more dice. My mum says I have a problem."
+    else
+      ask "Guess what I roll! Bet 1 coin?"
+        option "High (4 to 6)" when coins >= 1
+          run roll_dice
+        option "Not now"
+          say "Your loss! I feel lucky."
+
+// A small game of chance, to show variables and random numbers.
+scene roll_dice
+  take coin
+  set rolled_dice = rolled_dice + 1
+  set roll = random 6
+  sound move
+  wait 20
+  say "Pip" "I rolled a {roll}..."
+  if roll >= 4
+    say "Pip" "Aw, you win!"
+    give coin 3 quietly
+    sound coin
+  else
+    say "Pip" "Ha! Mine."
+
+map homes "Your house" music=village
+  row home
+map store "Fern's shop" music=village
+  row shop
+
+room home
+  art
+    %%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%%
+    %%############%%
+    %%#b_B____Bpp#%%
+    %%#__________#%%
+    %%#__________#%%
+    %%#__________#%%
+    %%#__________#%%
+    %%#__________#%%
+    %%#####mm#####%%
+    %%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%%
+  warp 7 9 wide -> village 3 5 down
+  chest 8 5 sword id=swordchest
+
+room shop
+  art
+    %%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%%
+    %%############%%
+    %%#BB_BB_BBpp#%%
+    %%#__________#%%
+    %%#__________#%%
+    %%#__________#%%
+    %%#__________#%%
+    %%#p________p#%%
+    %%#####mm#####%%
+    %%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%%
+  warp 7 9 wide -> village 12 5 down
+  npc 7 5 "Fern" sprites=folk palette=folkRed
+    ask "Welcome! You have {coins} coins. What will it be?"
+      option "Red Tonic - 15 coins"
+        if coins < 15
+          say "That one is 15 coins. Slimes tend to swallow them, you know."
+        else if has tonic
+          say "One at a time! They go fizzy if you hoard them."
+        else
+          take coin 15
+          give tonic
+      option "4 Bombs - 10 coins" when has bombs or bought_bombs
+        if coins < 10
+          say "Those are 10 coins, I'm afraid."
+        else
+          take coin 10
+          set bought_bombs
+          give bombs 4
+      option "Rest - free"
+        say "Sit down a while. You look worn out."
+        heal all
+        say "There. Good as new."
+      option "Just looking"
+        say "Look all you like."

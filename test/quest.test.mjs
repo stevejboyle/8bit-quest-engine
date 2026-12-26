@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { parseTree, parseExpr, tokens } from '../quest/parse.js';
+import { gather, compile } from '../quest/compile.js';
+import { commands, compileBlock } from '../quest/commands.js';
+import { wrap } from '../engine/ui.js';
+import { parseChannel } from '../engine/audio.js';
+
+const demo = () => gather('main.quest', (n) => readFile(new URL('../game/' + n, import.meta.url), 'utf8'));
+const files = await demo();
+const swap = (name, a, b) => { assert.ok(files[name].includes(a), `demo has: ${a}`); return { ...files, [name]: files[name].replace(a, b) }; };
+const value = (text, s = {}) => parseExpr(tokens(text), { file: 't', line: 1 })({ items: {}, vars: {}, coins: 0, keys: 0, hp: 6, maxHp: 6, ...s });
+
+test('the demo compiles with no warnings', () => {
+  const { game, warnings } = compile(files);
+  assert.deepEqual(warnings, []);
+  assert.equal(game.title, 'Lantern Hollow');
+  assert.deepEqual(game.start(), { map: 'homes', rx: 0, ry: 0, x: 8, y: 7, dir: 'down' });
+});
+
+test('conditions follow normal precedence', () => {
+  assert.equal(value('1 + 2 * 3'), 7);
+  assert.equal(value('(1 + 2) * 3'), 9);
+  assert.equal(value('10 - 3 - 2'), 5);
+  assert.equal(value('not has key and coins >= 5', { coins: 5 }), 1);
+  assert.equal(value('has key or met', { vars: { met: 1 } }), 1);
+  assert.equal(value('count bombs == 4', { items: { bombs: 4 } }), 1);
+  assert.equal(value('never_set'), 0);
+  assert.equal(value('4 / 0'), 0);
+});
+
+test('comments, quotes and art survive parsing', () => {
+  const [n] = parseTree('sign 1 2 "see http://x // not a comment" // a comment', 'f');
+  assert.equal(n.tokens[3].str, 'see http://x // not a comment');
+  assert.equal(n.tokens.length, 4);
+  const [r] = parseTree('room a\n  art\n    #..#\n    //..\n  chest 1 1 key', 'f');
+  assert.deepEqual(r.children[0].rows, ['#..#', '//..']);
+  assert.equal(r.children.length, 2);
+});
+
+const mistakes = [
+  ['a wrong name gets a suggestion', 'things.quest', 'palette=slimeRed', 'palette=slimeRd', /line \d+: There is no palette called "slimeRd"\. Did you mean "slimeRed"\?/],
+  ['an unknown command', 'village.quest', 'set met_elder', 'sett met_elder', /Unknown command "sett"\. Did you mean "set"\?/],
+  ['a room row of the wrong width', 'wilds.quest', 'T..T........T..T', 'T..T........T..', /is 15 wide\. It should be 16/],
+  ['a warp into a wall', 'village.quest', 'village 3 5 down', 'village 3 3 down', /inside a solid tile/],
+  ['a missing closing quote', 'village.quest', '"Look all you like."', '"Look all you like.', /missing its closing quote/],
+  ['a letter the font lacks', 'village.quest', 'Look all you like.', 'Look all you like\u2014please.', /Use a plain - instead/],
+  ['a missing item', 'things.quest', '      take tonic', '      take tonicc', /There is no item called "tonicc"/],
+  ['a stray else', 'things.quest', '    if health >= max_health\n      narrate "You feel fine already. Better to save it."\n', '', /"else" has no "if"/],
+];
+for (const [name, file, a, b, want] of mistakes) test(`explains ${name}`, () => assert.throws(() => compile(swap(file, a, b)), want));
+
+test('warns about a variable that is never set, and edges that do not meet', () => {
+  assert.match(compile(swap('village.quest', 'if not met_elder', 'if not met_eldr')).warnings.join(), /"met_eldr" is checked but never set\. Did you mean "met_elder"/);
+  assert.match(compile(swap('wilds.quest', 'T.T.............', 'T.T............T')).warnings.join(), /edge between "wood" and "village" doesn't line up at row 5/);
+});
+
+test('a missing include names the line that asked for it', async () => {
+  await assert.rejects(gather('a', async (n) => { if (n === 'a') return '\ninclude "b"'; throw new Error(); }), /a, line 2: Can't find the file "b"/);
+});
+
+test('scripts run in order, branch, loop and stop', async () => {
+  const said = [], w = { state: { items: {}, vars: {}, coins: 7 }, say: async (t) => { said.push(t); } };
+  const ctx = { guess: () => '', need: () => ({}), readsVar() {}, writesVar() {}, checkText() {}, needId() {} };
+  const src = 'set n = 1\nrepeat 3\n  set n = n * 2\nif n == 8 and coins > 5\n  "n is {n}, {coins + 1}"\nelse\n  "wrong"\nstop\n"never"';
+  await compileBlock(parseTree(src, 'f'), ctx)(w);
+  assert.deepEqual(said, ['n is 8, 8']);
+});
+
+test('every command is in the guide', async () => {
+  const guide = await readFile(new URL('../docs/SCRIPTING.md', import.meta.url), 'utf8');
+  for (const c of Object.keys(commands)) assert.match(guide, new RegExp('`' + c + '[ `]'), c);
+});
+
+test('text wraps, and songs hold notes', () => {
+  assert.deepEqual(wrap('one two three', 7), ['one two', 'three']);
+  assert.deepEqual(parseChannel('c4 . - | e4').notes, [{ step: 0, note: 'c4', len: 2 }, { step: 3, note: 'e4', len: 1 }]);
+});
+
+test('the tiny game in the guide works as printed', async () => {
+  const guide = await readFile(new URL('../docs/SCRIPTING.md', import.meta.url), 'utf8');
+  const tiny = guide.split('## A tiny complete game')[1].split('```')[1];
+  const { warnings } = compile({ ...await gather('main.quest', async (n) => (n === 'main.quest' ? tiny : files[n])) });
+  assert.deepEqual(warnings.filter((w) => w.startsWith('main.quest')), []);
+});

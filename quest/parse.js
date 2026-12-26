@@ -1,0 +1,100 @@
+// Reads a .quest file into a tree of lines, using indentation. Knows nothing about games.
+export class QuestError extends Error {
+  constructor(message, at) {
+    super(at ? `${at.file}, line ${at.line}: ${message}` : message);
+    this.plain = message; this.at = at;
+  }
+}
+
+const RAW = new Set(['art', 'sprite']);  // blocks whose inner lines are pictures, not commands
+
+// Splits a line into tokens: {word}, {str}, and {key, value} for key=value.
+export function tokens(text, at) {
+  const out = [];
+  const re = /\s*(?:\/\/.*$|([A-Za-z][\w-]*)=("(?:[^"\\]|\\.)*"|[^\s"]+)|"((?:[^"\\]|\\.)*)"|(->|<=|>=|!=|==|[()<>=+*/%-](?=\s|\(|\)|\d|\w|$)|[^\s"()]+|[()]))/y;
+  const un = (s) => s.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1');
+  let i = 0;
+  while (i < text.length) {
+    if (!text.slice(i).trim()) break;
+    re.lastIndex = i;
+    const m = re.exec(text);
+    if (!m) throw new QuestError(text.slice(i).includes('"') ? 'A quoted text is missing its closing quote mark.' : `I can't read "${text.slice(i).trim()}".`, at);
+    i = re.lastIndex;
+    if (m[1]) out.push({ key: m[1], value: m[2][0] === '"' ? un(m[2].slice(1, -1)) : m[2] });
+    else if (m[3] !== undefined) out.push({ str: un(m[3]) });
+    else if (m[4]) out.push({ word: m[4] });
+  }
+  return out;
+}
+
+export function parseTree(source, file) {
+  const root = { children: [], indent: -1 };
+  const stack = [root];
+  let raw = null;
+  source.split(/\r?\n/).forEach((full, n) => {
+    const at = { file, line: n + 1 };
+    if (!full.trim()) return;
+    const lead = /^[ \t]*/.exec(full)[0];
+    if (lead.includes('\t')) throw new QuestError('Use spaces, not tabs, at the start of a line.', at);
+    const indent = lead.length;
+    if (raw) {
+      if (indent > raw.indent) { raw.rows.push(full.trim()); return; }
+      raw = null;
+    }
+    if (full.trim().startsWith('//')) return;
+    while (stack[stack.length - 1].indent >= indent) stack.pop();
+    const parent = stack[stack.length - 1];
+    if (parent.children.length && parent.children[0].indent !== indent) throw new QuestError('This line is indented differently from the lines around it.', at);
+    const node = { at, indent, text: full.trim(), tokens: tokens(full.trim(), at), children: [] };
+    parent.children.push(node);
+    stack.push(node);
+    if (RAW.has(node.tokens[0]?.word)) { node.rows = []; raw = node; }
+  });
+  return root.children;
+}
+
+// ---- expressions: `has key and coins >= 5`, `not met_elder`, `score + 1` ----
+// Compiles to a function of (state) that returns a number. Collects names it uses into `uses`.
+const BUILTIN = {
+  coins: (s) => s.coins, keys: (s) => s.keys, health: (s) => s.hp, max_health: (s) => s.maxHp, true: () => 1, false: () => 0,
+};
+export const READ_ONLY = new Set(Object.keys(BUILTIN));
+
+export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
+  let i = 0;
+  const peek = () => toks[i]?.word, next = () => toks[i++];
+  const fail = (m) => { throw new QuestError(m, at); };
+  const name = (what) => { const t = next(); if (!t?.word || !/^[A-Za-z]\w*$/.test(t.word)) fail(`"${what}" needs a name after it.`); return t.word; };
+  function atom() {
+    const t = next();
+    if (!t) fail('This condition stops too early.');
+    if (t.key) fail(`Use == to compare, as in "${t.key} == ${t.value}".`);
+    if (t.word === undefined) fail('Text in quotes cannot be used in a condition.');
+    const w = t.word;
+    if (w === '(') { const v = or(); if (next()?.word !== ')') fail('A closing ) is missing.'); return v; }
+    if (w === '-') { const v = atom(); return (s) => -v(s); }
+    if (/^-?\d+(\.\d+)?$/.test(w)) { const v = +w; return () => v; }
+    if (w === 'has') { const id = name('has'); uses.items.push(id); return (s) => (s.items[id] ? 1 : 0); }
+    if (w === 'count') { const id = name('count'); uses.items.push(id); return (s) => s.items[id] || 0; }
+    if (w === 'random') { const v = atom(); return (s) => 1 + Math.floor(Math.random() * v(s)); }
+    if (BUILTIN[w]) return BUILTIN[w];
+    if (!/^[A-Za-z]\w*$/.test(w)) fail(`I don't understand "${w}" here.`);
+    uses.vars.push(w);
+    return (s) => s.vars[w] || 0;
+  }
+  const chain = (sub, ops) => () => {
+    let l = sub();
+    while (peek() in ops) { const f = ops[next().word], a = l, b = sub(); l = (s) => f(a(s), b(s)); }
+    return l;
+  };
+  const own = (o) => Object.assign(Object.create(null), o);
+  const mul = chain(atom, own({ '*': (a, b) => a * b, '/': (a, b) => (b ? Math.floor(a / b) : 0), '%': (a, b) => (b ? a % b : 0) }));
+  const add = chain(mul, own({ '+': (a, b) => a + b, '-': (a, b) => a - b }));
+  const cmp = chain(add, own({ '<': (a, b) => +(a < b), '>': (a, b) => +(a > b), '<=': (a, b) => +(a <= b), '>=': (a, b) => +(a >= b), '==': (a, b) => +(a === b), '=': (a, b) => +(a === b), '!=': (a, b) => +(a !== b) }));
+  function not() { if (peek() === 'not') { next(); const v = not(); return (s) => (v(s) ? 0 : 1); } return cmp(); }
+  const and = chain(not, own({ and: (a, b) => (a && b ? 1 : 0) }));
+  const or = chain(and, own({ or: (a, b) => (a || b ? 1 : 0) }));
+  const result = or();
+  if (i < toks.length) fail(`I don't understand "${toks[i].word ?? toks[i].str ?? toks[i].key}" at the end of this condition.`);
+  return result;
+}

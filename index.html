@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lantern Hollow</title>
+<meta name="claude:search" content="A playable 8-bit style action adventure in the browser, seen from above, in the manner of 1980s console games. Explore screen by screen, fight with a sword, use bombs and keys, and beat a dungeon boss. The whole game is written in plain-text scripts that can be edited and run on the page.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Work+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div id="console">
+    <header>
+      <h1>Lantern Hollow</h1>
+      <nav>
+        <button id="edit" aria-expanded="false" aria-controls="editor">Edit script</button>
+        <button id="sound">Sound: on</button>
+        <button id="full">Full screen</button>
+      </nav>
+    </header>
+    <div id="bezel"><canvas id="screen" width="256" height="240" tabindex="0" aria-label="Game screen"></canvas><p id="problem" role="alert" hidden></p></div>
+    <div id="pads">
+      <div id="dpad" role="group" aria-label="Direction pad"><i></i><i></i></div>
+      <button data-btn="start" class="start">Start</button>
+      <div class="ab"><button data-btn="b">B</button><button data-btn="a">A</button></div>
+    </div>
+    <p id="keys"><span><kbd>Arrows</kbd> or <kbd>W A S D</kbd> move</span><span><kbd>Z</kbd> or <kbd>Space</kbd> A: sword, talk, open</span><span><kbd>X</kbd> B: use item</span><span><kbd>Enter</kbd> Start: pause and save</span></p>
+  </div>
+  <section id="editor" hidden aria-label="Script editor">
+    <div class="bar">
+      <label for="file">Script file</label><select id="file"></select>
+      <button id="run">Run</button><button id="copy">Copy</button><button id="undo">Undo my changes</button>
+    </div>
+    <textarea id="script" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Script"></textarea>
+    <pre id="report" role="status">Change something, then press Run (Ctrl or Cmd + Enter). You stay where you are in the game.</pre>
+  </section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

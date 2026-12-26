@@ -1,0 +1,32 @@
+// Lantern Hollow: a short demo adventure, written entirely in script.
+// Start here. The other files hold the places, the people and the art.
+include "art.quest"
+include "audio.quest"
+include "things.quest"
+include "village.quest"
+include "wilds.quest"
+include "hollow.quest"
+
+game "Lantern Hollow"
+  subtitle "A tiny demo quest"
+  music title
+  start home 8 7 down
+  hero sprites=hero palette=hero weapon=sword weaponpalette=steel
+  begin
+    narrate "The village lantern went out last night. Without its flame, the wilds creep closer."
+    narrate "Something useful is in that chest. Walk up to it and press A."
+
+// The closing scene. The elder runs it when the flame comes home.
+scene flame_returns
+  take flame all
+  music none
+  wait 30
+  sound secret
+  shake 30
+  wait 40
+  set lantern_lit
+  music village
+  say "Elder Moss" "It burns! The Hollow is a safe place again, thanks to you."
+  if coins >= 40
+    say "Elder Moss" "And {coins} coins in your pocket, too. Not a bad day's work."
+  finish "The flame is home, and the lantern shines over the Hollow once more." "Thanks for playing!"

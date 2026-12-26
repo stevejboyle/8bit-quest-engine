@@ -1,0 +1,135 @@
+// The land around the village: six screens in a 3 by 2 grid.
+
+map overworld "The Hollow Wilds" music=wilds
+  row lake gate cliffs
+  row wood village shore
+
+room wood
+  art
+    TTTTTTT..TTTTTTT
+    T..T........T..T
+    T.......T......T
+    TT..T......,,.TT
+    T......T...,,..T
+    T.T.............
+    T......,,.::::::
+    T..T...,,..T...T
+    TT...T.......T.T
+    T......T...T...T
+    T.T.......T..T.T
+    TTTTTTTTTTTTTTTT
+  enemy slime 5 4
+  enemy slime 9 2
+  enemy slime 9 8
+  enemy slime 4 7
+  // The key turns up once every slime is gone.
+  chest 5 6 gatekey id=keychest appears=clear
+  on enter once
+    narrate "Tangle Wood. Something is squelching about in here."
+
+room lake
+  art
+    ^^^^^^^^^^^^^^^^
+    ^^~~~~~~~~~^^^^^
+    ^~~~~~~~~~~~..^^
+    ^~~~~~~~~~~~...^
+    ^~~~~..~~~~~...^
+    ^~~~~..=====....
+    ^~~~~~~~~~~~....
+    ^..~~~~~~~~....^
+    ^...~~~~~~..*..^
+    ^.*.....*......^
+    ^..............^
+    TTTTTTT..TTTTTTT
+  chest 5 4 coin 15 id=island
+  enemy bat 3 9
+  enemy bat 12 3
+  enemy thorn 10 9
+
+room gate
+  art
+    ^^^^^^^^^^^^^^^^
+    ^^^^^^^^^^^^^^^^
+    ^^^^^^^C^^^^^^^^
+    ^^^^^^^:^^^^^^^^
+    ^...^^.:.^^....^
+    ....,..:..,.....
+    .......:........
+    ^..T...:...T...^
+    ^......::......^
+    T..,...::...,..T
+    T......::......T
+    TTTTTT.::.TTTTTT
+  warp 7 2 -> entry 7 10 up
+  lock 7 3 needs=gatekey "The gate is locked tight. The keyhole is shaped like a flame."
+  sign 9 7 "THE HOLLOW. Keep out! (Signed, the Gloop King)"
+  enemy slime 3 8
+  enemy slime 12 8
+
+room cliffs
+  art
+    ^^^^^^^^^^^^^^^^
+    ^^^^^^^^^^^^^^^^
+    ^^^^^^^^^^C^^^^^
+    ^^^^^^^^^^.^^^^^
+    ^......^^.....^^
+    ..............^^
+    ...,,........^^^
+    ^..,,....T...^^^
+    ^.......,,....^^
+    ^..T..........^^
+    ^......,......^^
+    TTTTTTT..TTTTTTT
+  warp 10 2 -> grotto 7 10 up
+  crack 10 3 id=cliffcrack
+  enemy redslime 5 7
+  enemy redslime 11 8
+  enemy bat 4 5
+
+room shore
+  art
+    TTTTTTT..TTTT~~~
+    T.,........ss~~~
+    T...,,....sss~~~
+    T..,,,,..sss~~~~
+    T...,,...sss~~~~
+    .........sss~~~~
+    :::::....ssss~~~
+    T....,...ssss~~~
+    T..,,....sss~~~~
+    T..,,,..sss~~~~~
+    T....,.ssss~~~~~
+    TTTTTTTTTTTTTTTT
+  npc 10 8 "Old Wren" sprites=elder palette=folkPurple dir=left
+    if king_beaten
+      say "The sea has gone quiet. Whatever you did, it worked."
+    else
+      say "Hold still and face a shot, and your shield will stop it. Swinging leaves you open!"
+    if not wren_gift
+      set wren_gift
+      say "Here. The tide brought me these."
+      give coin 10
+  enemy slime 5 3
+  enemy thorn 3 9
+
+// A hidden place behind the cracked cliff.
+map secret "Hidden grotto" music=hollow
+  row grotto
+  recolor brick=redbrick slab=redslab
+
+room grotto
+  art
+    XXXXXXXXXXXXXXXX
+    X--------------X
+    X-P----------P-X
+    X----oooooo----X
+    X---oo----oo---X
+    X---o------o---X
+    X---oo----oo---X
+    X----oo--oo----X
+    X--------------X
+    X-P----------P-X
+    X--------------X
+    XXXXXXX-XXXXXXXX
+  warp 7 11 -> cliffs 10 4 down
+  treasure 7 5 vessel id=grottovessel

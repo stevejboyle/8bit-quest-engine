@@ -1,0 +1,130 @@
+// The Hollow: a five-room dungeon.
+// bones room -> bombs -> cracked wall -> block puzzle -> small key -> the Gloop King
+
+map hollow "The Hollow" music=hollow
+  row -     throne vault
+  row crypt hub    pools
+  row -     entry  -
+
+room entry
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--P--------P--X
+    X--------------X
+    X--------------X
+    X--P--------P--X
+    X--------------X
+    X--------------X
+    X--P--------P--X
+    X--------------X
+    X--------------X
+    XXXXXXX-XXXXXXXX
+  warp 7 11 -> gate 7 4 down
+  enemy bat 4 4
+  enemy bat 11 4
+  enemy bat 8 6
+
+room hub
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X-oo--------oo-X
+    X-oo--------oo-X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X-oo--------oo-X
+    X-oo--------oo-X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  lock 7 0 wide "A heavy door. It needs a Small Key."
+  enemy redslime 4 7
+  enemy redslime 11 4
+
+room crypt
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X-P--P----P--P-X
+    X--------------X
+    X--------------X
+    X---------------
+    X---------------
+    X--------------X
+    X-P--P----P--P-X
+    X--------------X
+    X--------------X
+    XXXXXXXXXXXXXXXX
+  enemy bones 4 4
+  enemy bones 8 7
+  enemy bones 11 3
+  chest 7 5 bombs 6 id=bombchest appears=clear
+    narrate "East of here, a wall looked ready to crumble..."
+
+room pools
+  art
+    XXXiXXX-XXXXiXXX
+    X--------------X
+    X--ooo----ooo--X
+    X--ooo----ooo--X
+    X--------------X
+    ---------------X
+    ---------------X
+    X--------------X
+    X--ooo----ooo--X
+    X--ooo----ooo--X
+    X--------------X
+    XXXXXXXXXXXXXXXX
+  crack 7 0 palette=weakbrick id=poolcrack
+  enemy thorn 6 5
+  enemy thorn 12 7
+  enemy bat 8 8
+
+room vault
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X-P----------P-X
+    X--------------X
+    X----P----P----X
+    X--------------X
+    X--------------X
+    X----P----P----X
+    X--------------X
+    X-P----------P-X
+    X--------------X
+    XXXXXXX-XXXXXXXX
+  block 5 5
+  block 10 6
+  switch 8 3
+  sign 3 10 "What is heavy belongs where it is marked. Leave and return to start over."
+  chest 7 2 smallkey id=vaultkey appears=switch
+
+room throne
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X-P----------P-X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X-P----------P-X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  shutter 7 11 wide opens=clear
+  enemy gloopking 7 3 id=king
+  on enter once
+    say "Gloop King" "GLOOP! My flame! Finders keepers!"
+  on enter when not king_beaten
+    music boss
+  on clear
+    narrate "The Gloop King bursts! Something is glowing."
+    music hollow
+    signal prize
+  treasure 5 5 vessel id=kingvessel appears=prize
+  treasure 10 5 flame id=flame appears=prize
