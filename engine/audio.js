@@ -67,6 +67,9 @@ export class Audio {
     o.start(t); o.stop(t + len + 0.02);
   }
 
+  // A breath of air, for blowing on cartridges.
+  puff() { if (this.ctx) this.hiss({ t: this.ctx.currentTime, len: 0.28, vol: 0.22, rate: 0.6, out: this.master }); }
+
   hiss({ t, len, vol, rate = 1, out }) {
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
     s.buffer = this.noise; s.loop = true; s.playbackRate.value = rate;

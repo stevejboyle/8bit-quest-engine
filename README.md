@@ -19,6 +19,14 @@ npm run build      # writes dist/game.html
 
 Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses, and there you can pick an item, see the map and save. Gamepads and touch screens work too.
 
+## God mode
+
+For testing. If a cartridge won't behave, take it out, blow on it, and put it back. On the title screen or the pause screen, press:
+
+**Up, B, B, B, Down, Start**
+
+On a keyboard that's Up, X, X, X, Down, Enter. It works on a gamepad and the touch buttons too. Enemies still hit you and knock you back, but you lose no hearts and can't die. The top of the screen says GOD MODE while it's on. It stays on for every game in that browser, even after a refresh, until you enter the code again.
+
 ## Make your own
 
 Read [docs/SCRIPTING.md](docs/SCRIPTING.md), then change something in `game/village.quest`. The **Edit script** button on the page runs changes on the spot.

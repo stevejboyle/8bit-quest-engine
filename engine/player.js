@@ -144,7 +144,7 @@ export class Player {
   hurt(n, source) {
     if (this.inv || this.sail || this.world.busy || this.world.freeze) return;
     // Armor divides the damage: power=2 halves it, power=4 quarters it.
-    this.world.state.hp = Math.max(0, this.world.state.hp - n / (this.world.best('armor')?.power || 1));
+    this.world.lose(n / (this.world.best('armor')?.power || 1));
     this.inv = SAFE;
     this.swing = 0; this.bolt = false;
     this.world.sfx('hurt');

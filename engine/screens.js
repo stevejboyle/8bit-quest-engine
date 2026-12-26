@@ -81,7 +81,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     slotBox(120, 'B', s.equipped);
     const jinxed = (w.player.jinx || s.jinxed) && w.engine.frame % 16 < 8;
     slotBox(148, 'A', jinxed ? null : w.best('sword')?.id);
-    g.text('HEALTH', 184, 8, 0x16);
+    g.text(w.engine.god ? 'GOD MODE' : 'HEALTH', 184, 8, w.engine.god ? 0x28 : 0x16);
     for (let i = 0; i < s.maxHp / 2; i++) {
       const v = s.hp - i * 2;
       g.sprite(v >= 2 ? 'heartFull' : v > 0 ? 'heartHalf' : 'heartEmpty', 'heart', 184 + (i % 8) * 8, 21 + Math.floor(i / 8) * 9);
@@ -90,7 +90,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
 
   game.pauseScene = (w) => ({
     overlay: true,
-    note: '', chart: null, floor: 0,
+    secrets: true, note: '', chart: null, floor: 0,
     update(e) {
       if (e.input.tapped('up') || e.input.tapped('down')) {
         const all = floors(w);
@@ -105,7 +105,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
       } else if (e.input.tapped('right')) { game.nextItem(w, 1); w.sfx('move'); }
       else if (e.input.tapped('left')) { game.nextItem(w, -1); w.sfx('move'); }
       if (e.input.pressed('a')) { const ok = game.save(w); this.note = ok ? 'Saved' : 'Could not save'; w.sfx(ok ? 'heal' : 'deny'); }
-      if (e.input.pressed('start') || e.input.pressed('b')) { w.sfx('back'); e.remove(this); }
+      if (e.input.pressed('start') || (e.input.pressed('b') && !this.chart)) { w.sfx('back'); e.remove(this); }
     },
     draw(g, e) {
       g.window(8, 52, 240, 180);
@@ -163,6 +163,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
   game.title_ = () => {
     const saved = slot.read();
     engine.replaceAll({
+      secrets: true,
       enter(e) {
         e.audio.play(game.titleMusic);
         const go = (i) => {

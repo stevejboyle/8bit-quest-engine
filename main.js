@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('screen'), problem = $('problem');
 
 // `current` is the game from the library that is playing, `edits` the script changes made to it here.
-let engine, game, current, files = {}, edits = {}, held = false;
+let engine, game, current, files = {}, edits = {}, held = false, god = library.god();
 
 function showProblem(e) {
   problem.textContent = e ? e.message : '';
@@ -30,6 +30,9 @@ async function boot(keep) {
   engine?.stop(); engine?.audio.stop(); engine?.audio.ctx?.close();
   g.install();
   engine = new Engine(canvas, { sprites: g.sprites, palettes: g.palettes, songs: g.songs, sfx: g.sfx });
+  // God mode is for testing. It stays on for every game in this browser until the code is entered again.
+  engine.god = god;
+  engine.onGod = (on) => { god = on; library.setGod(on); };
   if (input) { engine.input = input; input.releaseAll(); input.onFirst = () => engine.audio.unlock(); } else engine.input.attach(window);
   engine.audio.setMuted(!!muted);
   game = addScreens(engine, g, new SaveSlot(library.saveKey(current.id)));

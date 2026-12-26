@@ -3,6 +3,7 @@
 import { Gfx } from './gfx.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
+import { Secret } from './secret.js';
 
 const STEP = 1000 / 60;
 
@@ -16,6 +17,9 @@ export class Engine {
     this.frame = 0;
     this.fadeLevel = 0;
     this.fading = null;
+    this.god = false;      // for testing: hits still land, but take no hearts
+    this.onGod = null;
+    this.secret = new Secret(this);
   }
 
   push(scene) { this.scenes.push(scene); scene.enter?.(this); return scene; }
@@ -37,6 +41,7 @@ export class Engine {
   step() {
     this.frame++;
     this.input.step();
+    this.secret.watch();
     if (this.waits?.length) {
       const due = this.waits.filter((w) => w.at <= this.frame);
       this.waits = this.waits.filter((w) => w.at > this.frame);

@@ -321,6 +321,8 @@ export class World {
   }
 
   heal(n) { return heal(this.state, n); }
+  // Takes half hearts, unless god mode is on. `least` is where it stops.
+  lose(n, least = 0) { if (!this.engine.god) this.state.hp = Math.max(least, this.state.hp - n); }
 
   // ---- each step ----
   warpUnderPlayer() {

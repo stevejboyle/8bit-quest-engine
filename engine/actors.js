@@ -337,7 +337,7 @@ export function defineEnemy(name, type) {
       if (p.heldBy === this) {
         p.x = this.x; p.y = this.y;
         if (++this.gulp % 60 === 0) {
-          w.state.hp = Math.max(0, w.state.hp - this.touch); w.sfx('hurt');
+          w.lose(this.touch); w.sfx('hurt');
           if (this.gulp === 120 && this.swallows !== true && w.state.items[this.swallows]) { delete w.state.items[this.swallows]; if (w.state.equipped === this.swallows) w.game.nextItem(w, 1); w.sfx('deny'); }
         }
         return;

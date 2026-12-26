@@ -170,3 +170,16 @@ test('knows when the hero can\'t carry more', () => {
   s.limits.bait = 9;
   assert.equal(noRoomFor(s, items.bait), '');
 });
+
+test('blowing on the cartridge switches god mode on and off, but only on screens that listen', async () => {
+  const { Secret } = await import('../engine/secret.js');
+  const screen = { secrets: true }, e = { god: false, scenes: [screen], get top() { return this.scenes.at(-1); }, input: { now: new Set() }, audio: { puff() {}, effect() {} }, push(s) { this.shown = s; } };
+  const secret = new Secret(e), enter = (...keys) => keys.forEach((k) => { e.input.now = new Set([k]); secret.watch(); });
+  enter('up', 'b', 'b', 'down', 'start'); assert.equal(e.god, false);
+  enter('up', 'up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.god, true);
+  assert.equal(e.input.now.size, 0);
+  screen.secrets = false;
+  enter('up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.god, true);
+  screen.secrets = true;
+  enter('up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.god, false);
+});

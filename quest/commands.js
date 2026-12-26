@@ -155,7 +155,7 @@ export const commands = {
   hurt(n, ctx, args) {
     const amount = number(words(args, n, 1, 1, 'hurt 1')[0], n);
     // A story moment can hurt, but never finishes the hero off.
-    return async (w) => { w.state.hp = Math.max(1, w.state.hp - amount); w.sfx('hurt'); w.shake = 10; };
+    return async (w) => { w.lose(amount, 1); w.sfx('hurt'); w.shake = 10; };
   },
   // wait 60 is one second
   wait(n, ctx, args) { const f = number(words(args, n, 1, 1, 'wait 60')[0], n); return (w) => w.engine.wait(Math.max(1, f)); },

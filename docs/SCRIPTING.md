@@ -4,6 +4,8 @@ A game is a set of `.quest` text files. Each game has its own folder, or is pack
 
 **Trying changes.** On the game page press **Edit script**, change something, and press **Run** (Ctrl or Cmd + Enter). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser.
 
+**Testing.** God mode keeps you alive while you try things. Pause, then blow on the cartridge: Up, B, B, B, Down, Start. The same code switches it off.
+
 **Sharing a game.** Saving it from the page, or running `npm run pack -- FOLDER`, puts all of a game's scripts in one `.qpkg` file. It's an ordinary zip, and it holds everything the game includes, `art.quest` and all.
 
 **The rules**
