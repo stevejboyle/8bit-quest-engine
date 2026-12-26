@@ -73,3 +73,7 @@ Progress isn't stored in the package. Opening a newer version of a game and choo
 | `docs/` | The scripting guide |
 
 To add a story command, add an entry to `quest/commands.js`. To add a kind of enemy movement, add one to `engine/behaviors.js`. To add a kind of B-button tool, add one to `engine/tools.js`.
+
+## License
+
+[MIT](LICENSE). It covers the engine, both sample games and their art.

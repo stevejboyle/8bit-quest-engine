@@ -2,6 +2,7 @@
   "name": "8bit-rpg-engine",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "start": "node scripts/serve.mjs",
