@@ -1,8 +1,8 @@
 # 8-bit RPG engine
 
-A browser engine for top-down action adventures in the style of the 8-bit consoles. The engine knows how to run a game. The game itself is plain text in `game/*.quest`: maps, characters, dialogue, items, enemies, puzzles, story, art and music.
+A browser engine for top-down action adventures in the style of the 8-bit consoles. The engine knows how to run a game. The game itself is plain text in `.quest` files: maps, characters, dialogue, items, enemies, puzzles, story, art and music.
 
-It comes with **Lantern Hollow**, a short demo written entirely in script.
+It comes with **Lantern Hollow**, a short demo written entirely in script, and **The Workshop**, a test area with one of everything. The **Games** button on the page switches between them and opens others.
 
 ## Play
 
@@ -23,6 +23,8 @@ Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and
 
 Read [docs/SCRIPTING.md](docs/SCRIPTING.md), then change something in `game/village.quest`. The **Edit script** button on the page runs changes on the spot.
 
+To start a new game, make a folder next to `game/` with its own `main.quest`, and play it at http://localhost:8080/?game=FOLDER. It can include any file from `game/`, such as the art and the arsenal. The guide has a tiny complete game to begin from.
+
 ```
 npm run check      # check the scripts for mistakes
 npm test           # test the script language
@@ -37,6 +39,8 @@ A `.qpkg` file is one whole game: a plain zip archive of its `.quest` files, wit
 - **On the page**, press **Games** to open packages, switch between games, and save any game as a `.qpkg`, including changes you made in the editor. You can also drop packages on the page. Opened games stay in that browser, each with its own progress and script changes.
 - **From the command line**, `npm run pack -- workshop` turns a folder into `dist/the-workshop.qpkg`. `npm run check` and `npm run build` take a `.qpkg` as well as a folder, and `npm run build -- game workshop` puts several games in one page.
 
+If you zip a folder by hand, put in every file it includes, because a package can't borrow from `game/`. `npm run pack` does that for you. The copies of these games on claude.ai save packages as `.qpkg.zip`, which open just the same.
+
 Progress isn't stored in the package. Opening a newer version of a game and choosing **Replace** keeps your progress.
 
 ## Layout
@@ -48,6 +52,8 @@ Progress isn't stored in the package. Opening a newer version of a game and choo
 | `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands, `pack.js` reads and writes packages |
 | `main.js`, `shelf.js`, `library.js` | The page: the player and editor, the Games panel, and where opened games are kept |
 | `engine/` | Rooms, hero, enemies, drawing, sound, input, menus, saving |
+| `scripts/` | The commands: `serve`, `check`, `pack` and `build` |
+| `test/` | Tests for the script language and packages |
 | `docs/` | The scripting guide |
 
-To add a story command, add an entry to `quest/commands.js`. To add a kind of enemy movement, add one to `engine/behaviors.js`.
+To add a story command, add an entry to `quest/commands.js`. To add a kind of enemy movement, add one to `engine/behaviors.js`. To add a kind of B-button tool, add one to `engine/tools.js`.

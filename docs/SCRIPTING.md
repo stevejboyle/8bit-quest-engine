@@ -1,10 +1,10 @@
 # Scripting guide
 
-A game is a set of `.quest` text files. The engine starts at `game/main.quest` and reads whatever it includes. Order doesn't matter, and you can split things over as many files as you like: one per chapter works well.
+A game is a set of `.quest` text files. Each game has its own folder, or is packed into one `.qpkg` file. The engine starts at its `main.quest` and reads whatever that includes. Order doesn't matter, and you can split things over as many files as you like: one per chapter works well.
 
-**Trying changes.** On the game page press **Edit script**, change something, and press **Run** (Ctrl or Cmd + Enter). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file. Or edit the files directly and refresh. `npm run check` checks every file without a browser.
+**Trying changes.** On the game page press **Edit script**, change something, and press **Run** (Ctrl or Cmd + Enter). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser.
 
-**Sharing a game.** `npm run pack -- FOLDER`, or **Games** then **Save as .qpkg** on the page, puts all of a game's scripts in one `.qpkg` file. It's an ordinary zip, and it holds everything the game includes, `art.quest` and all.
+**Sharing a game.** Saving it from the page, or running `npm run pack -- FOLDER`, puts all of a game's scripts in one `.qpkg` file. It's an ordinary zip, and it holds everything the game includes, `art.quest` and all.
 
 **The rules**
 
@@ -88,7 +88,7 @@ Tiles in the demo art (add your own with `tile`, see Art):
 | `.` grass, `,` tall grass, `*` flowers | `R` roof, `H` wall, `W` window, `D` door | `-` floor |
 | `:` path, `s` sand | `_` floor, `#` inside wall | `X` brick, `i` torch |
 | `T` tree, `^` cliff, `C` cave mouth | `b` bed, `B` shelf, `p` pot, `m` doormat | `P` pillar, `o` dark water |
-| `~` water, `=` bridge | `%` black, solid | |
+| `~` water, `=` bridge | `%` black, solid | `d` dock, for the raft (in `arsenal.quest`) |
 
 ### Dungeons
 
