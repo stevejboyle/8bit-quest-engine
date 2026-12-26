@@ -1172,7 +1172,7 @@ tile s tPath palette=sand
 tile T tTree palette=tree solid
 tile ^ tCliff palette=cliff solid
 tile C tCave palette=cliff
-tile ~ tWater1 tWater2 palette=water solid low
+tile ~ tWater1 tWater2 palette=water solid low water
 tile = tBridge palette=bridge
 tile R tRoof palette=roof solid
 tile H tHouse palette=wall solid
@@ -1187,6 +1187,6 @@ tile p tPot palette=floor solid
 tile % solid
 tile - tSlab palette=slab
 tile X tBrick palette=brick solid
-tile i tTorch1 tTorch2 palette=torch solid
+tile i tTorch1 tTorch2 palette=torch solid glow
 tile P tPillar palette=stone solid
-tile o tWater1 tWater2 palette=dark solid low
+tile o tWater1 tWater2 palette=dark solid low water

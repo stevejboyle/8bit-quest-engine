@@ -4,13 +4,16 @@ import { addScreens } from './engine/screens.js';
 import { gather, compile } from './quest/compile.js';
 
 const ENTRY = 'main.quest';
+// Another game's folder can be played with ?game=workshop. It can use any file from game/ too.
+const FOLDER = /^[\w-]+$/.exec(new URLSearchParams(location.search).get('game') || '')?.[0] || 'game';
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen'), problem = $('problem');
 // The single-file build carries its scripts inside the page. Otherwise they are fetched from game/.
 const original = async (name) => {
   const packed = globalThis.QUEST_FILES;
   if (packed) { if (!(name in packed)) throw new Error('missing'); return packed[name]; }
-  const r = await fetch(`game/${name}`, { cache: 'no-store' });
+  let r = await fetch(`${FOLDER}/${name}`, { cache: 'no-store' });
+  if (!r.ok && FOLDER !== 'game' && name !== ENTRY) r = await fetch(`game/${name}`, { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status);
   return r.text();
 };
@@ -44,6 +47,7 @@ async function boot(keep) {
   if (keep) engine.audio.unlock();
   engine.start();
   globalThis.quest = { engine, game };
+  document.title = document.querySelector('h1').textContent = g.title;
   showProblem(null);
   return warnings;
 }
@@ -95,11 +99,11 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEv
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('#pads')) e.preventDefault(); });
 
 // ---- script editor ----
-const DRAFT = 'quest-drafts';
+const DRAFT = 'quest-drafts' + (FOLDER === 'game' ? '' : ':' + FOLDER);
 try { edits = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch { edits = {}; }
 const keepDrafts = () => { try { localStorage.setItem(DRAFT, JSON.stringify(edits)); } catch { /* private window */ } };
 const text = $('script'), pick = $('file'), report = $('report');
-let open = 'village.quest';
+let open = FOLDER === 'game' ? 'village.quest' : ENTRY;
 
 function listFiles() {
   pick.replaceChildren(...Object.keys(files).map((f) => new Option(f in edits ? `${f} (changed)` : f, f, false, f === open)));

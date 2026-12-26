@@ -7,11 +7,16 @@ import { hasGlyph } from '../engine/font.js';
 import { parseChannel, noteFreq } from '../engine/audio.js';
 import { behaviors, enemyFromScript } from '../engine/behaviors.js';
 import { DIRS } from '../engine/input.js';
+import { tools } from '../engine/tools.js';
 
 const COLS = 16, ROWS = 12;
-const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'song', 'sound', 'map', 'room', 'scene'];
+const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'room', 'scene'];
 const CHANNELS = ['lead', 'harmony', 'bass', 'drums'];
-const ITEM_USES = ['coins', 'key', 'heart', 'heal', 'bomb', 'keepsake'];
+// How each kind of item works. Those in `tools` go on the B button. The rest work by being owned or picked up.
+const ITEM_USES = ['coins', 'key', 'heart', 'heal', 'freeze', 'map', 'compass', 'sword', 'shield', 'armor', 'raft', 'ladder', 'glove', 'masterkey', ...Object.keys(tools), 'keepsake'];
+const COUNTED = ['bomb', 'bait'];
+const BLOWS = ['sword', 'beam', 'arrow', 'boomerang', 'fire', 'magic', 'bomb', 'flute'];
+const LIMB_STYLES = ['fixed', 'ring', 'neck'];
 // Art and sounds that the engine itself asks for by name.
 const NEEDS = {
   sprite: 'chest chestOpen sign lock bars cliffCrack block plate bomb puff1 puff2 pellet sword miniCoin miniKey heartFull heartHalf heartEmpty'.split(' '),
@@ -72,7 +77,7 @@ export function compile(files) {
   }
   if (!gameNode) throw new QuestError('There is no "game" block. Add one, such as: game "My Quest"');
 
-  const game = { title: '', sprites: {}, palettes: {}, tiles: {}, items: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {} };
+  const game = { title: '', sprites: {}, palettes: {}, tiles: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {} };
   const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [];
 
   const ctx = {
@@ -81,6 +86,7 @@ export function compile(files) {
       if (!nodes[kind].has(id)) fail(n, `There is no ${kind} called "${id}".${guess(id, nodes[kind].keys())}`);
       return kind === 'item' ? game.items[id] : undefined;
     },
+    item: (id) => game.items[id],
     needId(id, n) { wantIds.push([id, n]); },
     readsVar(v, n) { if (!reads.has(v)) reads.set(v, n); },
     writesVar(v) { writes.add(v); },
@@ -181,28 +187,48 @@ export function compile(files) {
   for (const kind in NEEDS) for (const id of NEEDS[kind]) if (!nodes[kind].has(id)) throw new QuestError(`The engine needs a ${kind} called "${id}". Is art.quest included?`);
   for (const [ch, n] of nodes.tile) {
     if (ch.length !== 1) fail(n, 'A tile is named by a single character.');
-    const l = line(n, { opts: ['palette'], flags: ['solid', 'low'], skip: 2 });
+    const l = line(n, { opts: ['palette'], flags: ['solid', 'low', 'water', 'gap', 'dock', 'glow'], skip: 2 });
     if (l.words.length && !l.opt.palette) fail(n, 'This tile needs palette=NAME.');
     l.words.forEach((s) => {
       spr(s, n);
       if (game.sprites[s].length !== 16 || game.sprites[s][0].length !== 16) fail(n, `Tile art must be 16 by 16, and "${s}" isn't.`);
     });
-    game.tiles[ch] = { sprites: l.words.length ? l.words : null, pal: l.opt.palette && pal(l.opt.palette, n), solid: !!l.opt.solid, low: !!l.opt.low };
+    game.tiles[ch] = { sprites: l.words.length ? l.words : null, pal: l.opt.palette && pal(l.opt.palette, n), solid: !!l.opt.solid, low: !!l.opt.low, water: !!l.opt.water, gap: !!(l.opt.gap || l.opt.water), dock: !!l.opt.dock, glow: !!l.opt.glow };
+  }
+
+  // ---- shots ----
+  for (const [id, n] of nodes.shot) {
+    const l = line(n, { opts: ['sprite', 'palette', 'speed', 'power', 'shield'], flags: ['aims', 'spins', 'returns', 'ghostly'], skip: 2 });
+    if (!l.opt.sprite || !l.opt.palette) fail(n, 'A shot needs sprite=NAME and palette=NAME.');
+    game.shots[id] = {
+      sprite: spr(l.opt.sprite, n), pal: pal(l.opt.palette, n), speed: num(l.opt.speed ?? '2', n, 'speed'), power: num(l.opt.power ?? '1', n, 'power'),
+      shield: l.opt.shield === 'none' ? Infinity : num(l.opt.shield ?? '1', n, 'shield'), aims: !!l.opt.aims, spins: !!l.opt.spins, returns: !!l.opt.returns, ghostly: !!l.opt.ghostly,
+    };
   }
 
   // ---- items ----
   for (const [id, n] of nodes.item) {
-    const l = line(n, { opts: ['sprite', 'palette', 'use', 'amount', 'sound'], flags: ['equip'], skip: 2 });
+    const l = line(n, { opts: ['sprite', 'palette', 'use', 'amount', 'sound', 'power', 'max', 'range', 'shot', 'ammo', 'cost', 'ignites', 'wear'], flags: ['equip', 'flutters'], skip: 2 });
     if (!l.texts[0]) fail(n, 'An item needs a name in quotes.');
     if (!l.opt.sprite || !l.opt.palette) fail(n, 'An item needs sprite=NAME and palette=NAME.');
     const kind = l.opt.use || 'keepsake';
     if (!ITEM_USES.includes(kind)) fail(n, `use= can be ${ITEM_USES.join(', ')}.${guess(kind, ITEM_USES)}`);
     if (l.opt.sound) ctx.need('sound', l.opt.sound, n);
+    if (l.opt.shot) ctx.need('shot', l.opt.shot, n);
+    if ((kind === 'bow' || kind === 'wand') && !l.opt.shot) fail(n, `A ${kind} needs shot=NAME, to say what it fires.`);
+    for (const other of [l.opt.ammo, l.opt.ignites]) if (other) ctx.need('item', other, n);
+    if (kind === 'candle' && !nodes.sprite.has('flame')) fail(n, 'A candle needs a sprite called "flame".');
+    if (kind === 'raft' && !Object.values(game.tiles).some((t) => t.dock)) warn(n, 'No tile is marked dock, so the raft has nowhere to leave from.');
     game.items[id] = {
       id, label: l.texts[0], sprite: spr(l.opt.sprite, n), pal: pal(l.opt.palette, n), kind, sound: l.opt.sound,
-      amount: num(l.opt.amount ?? '1', n, 'amount'), equip: !!l.opt.equip || kind === 'bomb', found: `You got the ${l.texts[0]}!`, onUse: null,
+      amount: num(l.opt.amount ?? '1', n, 'amount'), equip: !!l.opt.equip || kind in tools, found: `You got the ${l.texts[0]}!`, onUse: null,
+      power: num(l.opt.power ?? (kind === 'shield' || kind === 'armor' ? '2' : '1'), n, 'power'), max: l.opt.max ? num(l.opt.max, n, 'max') : 0,
+      range: num(l.opt.range ?? '3', n, 'range') * 16, shot: l.opt.shot, ammo: l.opt.ammo, cost: num(l.opt.cost ?? '1', n, 'cost'), ignites: l.opt.ignites,
+      wear: l.opt.wear && pal(l.opt.wear, n), counted: COUNTED.includes(kind), flutters: !!l.opt.flutters,
     };
   }
+
+  const need1 = (kind, id, n) => { if (!nodes[kind].has(id)) fail(n, `This needs a ${kind} called "${id}".`); };
 
   // Runs `fn` on each child line of a definition, chosen by its first word.
   function children(n, table) {
@@ -218,21 +244,61 @@ export function compile(files) {
   });
 
   // ---- enemies ----
+  // One picture name, or a set with Down, Up and Side added.
+  function folk(name, n) {
+    if (nodes.sprite.has(name)) return [name];
+    return ['Down', 'Up', 'Side'].map((p) => { if (!nodes.sprite.has(name + p)) fail(n, `There is no sprite called "${name}" (or ${name}Down, ${name}Up and ${name}Side).${guess(name, nodes.sprite.keys())}`); return name + p; });
+  }
+  const blows = (text, n) => text.split(',').map((b) => { if (!BLOWS.includes(b)) fail(n, `"${b}" isn't a way to hit something. You can use: ${BLOWS.join(', ')}.${guess(b, BLOWS)}`); return b; });
+  const foe = (id, n) => { ctx.need('enemy', id, n); return `enemy:${id}`; };
   for (const [id, n] of nodes.enemy) {
-    const l = line(n, { opts: ['sprites', 'palette', 'palette2', 'health', 'touch', 'behavior', 'speed', 'shoots', 'summons', 'drops'], skip: 2 });
-    if (!l.opt.sprites || !l.opt.palette) fail(n, 'An enemy needs sprites=NAME and palette=NAME.');
-    const behavior = l.opt.behavior || 'walk';
-    if (!behaviors[behavior]) fail(n, `Unknown behavior "${behavior}". You can use: ${Object.keys(behaviors).join(', ')}.`);
+    const l = line(n, {
+      opts: ['sprites', 'palette', 'palette2', 'health', 'touch', 'behavior', 'speed', 'shoots', 'shot', 'spread', 'summons', 'drops', 'armor', 'weak', 'immune', 'fatal', 'finisher', 'splits', 'leaves', 'limbs', 'jinx', 'swallows', 'eats', 'blinks'],
+      flags: ['grabs', 'hungry', 'invincible', 'guarded', 'unseen', 'leader', 'swallows'], skip: 2,
+    });
+    const o = l.opt;
+    if (l.words.length) fail(n, `I don't understand "${l.words[0]}" here.${guess(l.words[0], ['grabs', 'hungry', 'invincible', 'guarded', 'unseen', 'leader', 'swallows'])}`);
+    if (!o.sprites || !o.palette) fail(n, 'An enemy needs sprites=NAME and palette=NAME.');
+    const behavior = o.behavior || 'walk';
+    if (!Object.hasOwn(behaviors, behavior)) fail(n, `Unknown behavior "${behavior}".${guess(behavior, Object.keys(behaviors))} You can use: ${Object.keys(behaviors).join(', ')}.`);
     const drops = {};
-    for (const d of (l.opt.drops || '').split(',').filter(Boolean)) {
+    for (const d of (o.drops || '').split(',').filter(Boolean)) {
       const [item, pct] = d.split(':');
       ctx.need('item', item, n); drops[item] = num(pct, n, 'A drop chance') / 100;
     }
-    const def = { behavior, sprites: l.opt.sprites.split(',').map((s) => spr(s, n)), pal: pal(l.opt.palette, n), hp: num(l.opt.health ?? '2', n, 'health'), touch: num(l.opt.touch ?? '1', n, 'touch'), drops };
-    if (l.opt.speed) def.speed = num(l.opt.speed, n, 'speed');
-    if (l.opt.shoots) def.shoots = Math.max(61, num(l.opt.shoots, n, 'shoots'));
-    if (l.opt.palette2) def.angryPal = pal(l.opt.palette2, n);
-    if (l.opt.summons) { ctx.need('enemy', l.opt.summons, n); def.summons = `enemy:${l.opt.summons}`; }
+    const faces = !o.sprites.includes(',') && !nodes.sprite.has(o.sprites);
+    const def = { behavior, sprites: faces ? folk(o.sprites, n) : o.sprites.split(',').map((x) => spr(x, n)), faces, pal: pal(o.palette, n), hp: num(o.health ?? '2', n, 'health'), touch: num(o.touch ?? '1', n, 'touch'), drops };
+    // Bigger pictures get a bigger body, unless the behavior sets its own.
+    const pic = game.sprites[def.sprites[0]], wide = pic[0].length, tall = pic.length;
+    if ((wide > 16 || tall > 16) && !behaviors[behavior].w) Object.assign(def, { w: wide - 6, h: tall - 6, ox: 3, oy: 4 });
+    if (o.speed) def.speed = num(o.speed, n, 'speed');
+    if (o.shoots) def.shoots = Math.max(61, num(o.shoots, n, 'shoots'));
+    if (o.shot) { ctx.need('shot', o.shot, n); def.shot = o.shot; }
+    if (o.spread) def.spread = num(o.spread, n, 'spread');
+    if (o.palette2) def.angryPal = pal(o.palette2, n);
+    if (o.summons) def.summons = foe(o.summons, n);
+    if (o.leaves) def.leaves = foe(o.leaves, n);
+    if (o.armor) { if (o.armor !== 'front') fail(n, 'armor= can only be front.'); if (!faces) fail(n, 'An enemy with armor needs Down, Up and Side sprites, so players can see which way it faces.'); def.armor = true; }
+    for (const k of ['weak', 'immune', 'fatal']) if (o[k]) def[k] = blows(o[k], n);
+    if (o.finisher) [def.finisher] = blows(o.finisher, n);
+    if (o.splits) {
+      const [what, c = '2'] = o.splits.split(':');
+      def.splits = { type: foe(what, n), count: num(c, n, 'The split count') };
+      if (def.hp < 2) warn(n, 'An enemy splits when a blow hurts it without beating it, so it needs health=2 or more.');
+    }
+    if (o.limbs) {
+      const [what, c = '4', style = 'fixed'] = o.limbs.split(':');
+      if (!LIMB_STYLES.includes(style)) fail(n, `Limbs can be ${LIMB_STYLES.join(', ')}. Write it as: limbs=NAME:4:ring`);
+      if (style === 'neck' && !nodes.sprite.has('neck')) fail(n, 'Limbs on necks need a sprite called "neck".');
+      if (/\blimbs=/.test(nodes.enemy.get(what)?.text)) fail(n, 'A limb can\'t have limbs of its own.');
+      def.limbs = { type: foe(what, n), count: num(c, n, 'The limb count'), style };
+    }
+    if (o.guarded) { if (!def.limbs) fail(n, '"guarded" means safe while its limbs live, so it needs limbs=.'); def.guarded = true; }
+    if (o.jinx) def.jinx = ['forever', 'cure'].includes(o.jinx) ? o.jinx : num(o.jinx, n, 'jinx');
+    if (o.swallows) { if (o.swallows !== true) ctx.need('item', o.swallows, n); def.swallows = o.swallows; }
+    if (o.eats) def.eats = num(o.eats, n, 'eats');
+    if (o.blinks) def.blinks = num(o.blinks, n, 'blinks');
+    for (const k of ['grabs', 'hungry', 'invincible', 'unseen', 'leader']) if (o[k]) def[k] = true;
     children(n, { on: (c) => {
       if (c.tokens[1]?.word !== 'defeat') fail(c, 'An enemy only has: on defeat');
       const script = compileBlock(c.children, ctx);
@@ -245,18 +311,18 @@ export function compile(files) {
 
   // ---- rooms ----
   const ACTOR_OPTS = ['id', 'appears', 'sprite', 'palette'];
-  function folk(name, n) {
-    if (nodes.sprite.has(name)) return [name];
-    return ['Down', 'Up', 'Side'].map((s) => { if (!nodes.sprite.has(name + s)) fail(n, `There is no sprite called "${name}" (or ${name}Down, ${name}Up and ${name}Side).${guess(name, nodes.sprite.keys())}`); return name + s; });
-  }
+  const direction = (v, c) => { if (!(v in DIRS)) fail(c, `"${v}" should be up, down, left or right.`); return v; };
   for (const [id, n] of nodes.room) {
-    const room = { id, art: null, actors: [], warps: [], events: [] };
+    const head = line(n, { opts: ['maze', 'exit'], flags: ['dark'], skip: 2 });
+    const room = { id, art: null, actors: [], warps: [], events: [], dark: !!head.opt.dark };
+    if (head.opt.maze) { room.maze = head.opt.maze.split(',').map((d) => direction(d, n)); room.exit = head.opt.exit && direction(head.opt.exit, n); }
     game.rooms[id] = room;
     const add = (c, spec, l) => {
       if (l.opt.id) { spec.id = l.opt.id; ids.add(l.opt.id); }
       if (l.opt.appears) spec.appears = l.opt.appears;
       if (l.opt.sprite) spec.sprite = spr(l.opt.sprite, c);
       if (l.opt.palette) spec.pal = pal(l.opt.palette, c);
+      if (l.opt.fires) spec.fires = l.opt.fires;
       if (l.when) spec.when = l.when;
       spec.node = c;
       room.actors.push(spec);
@@ -272,7 +338,7 @@ export function compile(files) {
       if (c.children.length) fail(c.children[0], `Nothing can go under a ${type}.`);
       if (l.opt.needs) ctx.need('item', l.opt.needs, c);
       if (type === 'shutter' && !l.opt.opens) fail(c, 'A shutter needs opens=clear, opens=switch or opens=SIGNAL.');
-      add(c, { type, ...xy(l, c), ...(l.opt.wide && { wide: true }), ...(l.opt.needs && { needs: l.opt.needs }), ...(l.opt.opens && { opens: l.opt.opens }), ...(l.texts[0] && { text: l.texts[0] }) }, l);
+      add(c, { type, ...xy(l, c), ...(l.opt.wide && { wide: true }), ...(l.opt.needs && { needs: l.opt.needs }), ...(l.opt.opens && { opens: l.opt.opens }), ...(l.opt.heavy && { heavy: true }), ...(l.texts[0] && { text: l.texts[0] }) }, l);
     };
     children(n, {
       art: (c) => {
@@ -303,12 +369,46 @@ export function compile(files) {
         if (!c.children.length && !l.texts[0]) fail(c, 'This sign has no text.');
         add(c, { type: 'sign', ...xy(l, c), text: l.texts[0], talk: c.children.length ? compileBlock(c.children, ctx) : undefined }, l);
       },
-      enemy: (c) => { const l = line(c, { opts: ['id', 'appears'] }); ctx.need('enemy', l.words[0], c); add(c, { type: `enemy:${l.words[0]}`, ...xy(l, c, 1) }, l); },
+      enemy: (c) => {
+        const l = line(c, { opts: ['id', 'appears', 'carries', 'dir'] });
+        const spec = { type: foe(l.words[0], c), ...xy(l, c, 1) };
+        if (l.opt.carries) { ctx.need('item', l.opt.carries, c); spec.carries = l.opt.carries; }
+        if (l.opt.dir) spec.dir = direction(l.opt.dir, c);
+        add(c, spec, l);
+      },
+      stairs: (c) => {
+        const cut = c.tokens.findIndex((t) => t.word === '->');
+        if (cut < 0) fail(c, 'Write it as: stairs X Y -> ROOM X Y up');
+        need1('sprite', 'stairs', c);
+        // Options and `when` may follow the place.
+        const rest = c.tokens.slice(cut + 1), n2 = rest.findIndex((t) => t.key || t.word === 'when'), end = n2 < 0 ? rest.length : n2;
+        const l = line({ ...c, tokens: [...c.tokens.slice(0, cut), ...rest.slice(end)] }, { opts: ACTOR_OPTS });
+        add(c, { type: 'stairs', ...xy(l, c), to: ctx.place(rest.slice(0, end), c) }, l);
+      },
+      bush: (c) => { if (!nodes.sprite.has('bush') && !/sprite=/.test(c.text)) need1('sprite', 'bush', c); simple('bush', ['fires'])(c); },
+      falsewall: (c) => {
+        const l = line(c, { opts: ['tile', 'id'] }), tile = l.opt.tile || 'X';
+        if (!game.tiles[tile]?.sprites) fail(c, `There is no tile "${tile}" to look like.`);
+        add(c, { type: 'falsewall', ...xy(l, c), tile }, l);
+      },
+      oneway: (c) => { const l = line(c, { opts: ACTOR_OPTS }); if (!l.opt.sprite) need1('sprite', 'onewayDown', c); add(c, { type: 'oneway', ...xy(l, c), dir: direction(l.words[2], c) }, l); },
+      statue: (c) => {
+        const l = line(c, { opts: [...ACTOR_OPTS, 'shoots', 'shot', 'wakes'] });
+        if (!l.opt.sprite) need1('sprite', 'statue', c);
+        if (l.opt.shot) ctx.need('shot', l.opt.shot, c);
+        add(c, { type: 'statue', ...xy(l, c), shot: l.opt.shot, shoots: l.opt.shoots && Math.max(30, num(l.opt.shoots, c, 'shoots')), wakes: l.opt.wakes && foe(l.opt.wakes, c) }, l);
+      },
+      sale: (c) => {
+        const l = line(c, { opts: ['id', 'appears'], flags: ['once'] }), item = l.words[2];
+        if (l.words.length < 4) fail(c, 'Write it as: sale X Y ITEM PRICE');
+        ctx.need('item', item, c);
+        add(c, { type: 'sale', ...xy(l, c), item, price: num(l.words[3], c, 'The price'), count: l.words[4] ? num(l.words[4], c, 'The count') : undefined, once: !!l.opt.once }, l);
+      },
       chest: (c) => withThen(c, 'chest'),
       treasure: (c) => withThen(c, 'treasure'),
-      lock: simple('lock', ['needs'], ['wide']),
+      lock: simple('lock', ['needs', 'fires'], ['wide']),
       shutter: simple('shutter', ['opens'], ['wide']),
-      crack: simple('crack'), block: simple('block'), switch: simple('switch'),
+      crack: simple('crack', ['fires']), block: simple('block', ['fires'], ['heavy']), switch: simple('switch'),
       on: (c) => {
         const l = line(c, { flags: ['once'] }), [ev, ...rest] = l.words;
         if (!ev) fail(c, 'Say when it happens: on enter, on clear, on switch, on step X Y, or on SIGNAL.');
@@ -323,9 +423,10 @@ export function compile(files) {
   // ---- maps ----
   game.spots = {};
   for (const [id, n] of nodes.map) {
-    const l = line(n, { opts: ['music'], skip: 2 });
+    const l = line(n, { opts: ['music', 'dungeon', 'goal'], flags: ['dungeon'], skip: 2 });
     if (l.opt.music) ctx.need('song', l.opt.music, n);
-    const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {} };
+    const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {}, dungeon: l.opt.dungeon === true ? id : l.opt.dungeon || '', goal: l.opt.goal };
+    if (map.goal) ctx.need('room', map.goal, n);
     children(n, {
       row: (c) => {
         map.rooms.push(c.text.replace(/\/\/.*$/, '').trim().split(/\s+/).slice(1).map((r, rx) => {
@@ -344,22 +445,25 @@ export function compile(files) {
   // ---- the game block ----
   const g = line(gameNode);
   game.title = g.texts[0] || fail(gameNode, 'Give the game a title in quotes.');
-  game.hero = { pal: 'hero', swordPal: 'steel', weapon: 'sword' };
+  game.hero = { pal: 'hero', swordPal: 'steel', weapon: 'sword', shield: 1 };
   children(gameNode, {
     subtitle: (c) => { game.subtitle = line(c).texts[0] || ''; },
     music: (c) => { game.titleMusic = c.tokens[1]?.word; ctx.need('song', game.titleMusic, c); },
     start: (c) => { game.start = ctx.place(c.tokens.slice(1), c); },
     hero: (c) => {
-      const l = line(c, { opts: ['sprites', 'palette', 'weapon', 'weaponpalette'] }), s = l.opt.sprites || 'hero';
+      const l = line(c, { opts: ['sprites', 'palette', 'weapon', 'weaponpalette', 'shield'] }), s = l.opt.sprites || 'hero';
       for (const part of ['Down', 'Up', 'Side1', 'Side2']) spr(s + part, c);
       if (l.opt.weapon) ctx.need('item', l.opt.weapon, c);
-      game.hero = { down: s + 'Down', up: s + 'Up', side: [s + 'Side1', s + 'Side2'], pal: pal(l.opt.palette || 'hero', c), swordPal: pal(l.opt.weaponpalette || 'steel', c), weapon: l.opt.weapon || 'sword' };
+      game.hero = { down: s + 'Down', up: s + 'Up', side: [s + 'Side1', s + 'Side2'], pal: pal(l.opt.palette || 'hero', c), swordPal: pal(l.opt.weaponpalette || 'steel', c), weapon: l.opt.weapon || 'sword', shield: num(l.opt.shield ?? '1', c, 'shield') };
     },
     begin: (c) => { game.begin = compileBlock(c.children, ctx); },
   });
   if (!game.start) fail(gameNode, 'Say where the game starts: start ROOM X Y');
   if (!game.hero.down) fail(gameNode, 'Add a hero line, such as: hero sprites=hero palette=hero');
   if (game.title.length > 15) warn(gameNode, 'The title is over 15 letters, so it will be drawn small.');
+
+  // The hero's first weapon is a sword, whatever its item block says.
+  if (game.items[game.hero.weapon]) game.items[game.hero.weapon].kind = 'sword';
 
   // ---- checks that need the whole game ----
   const solid = (room, x, y) => game.tiles[game.rooms[room].art[y][x]].solid;
@@ -372,7 +476,8 @@ export function compile(files) {
   for (const [id, room] of Object.entries(game.rooms)) {
     if (!game.spots[id]) warn(nodes.room.get(id), `The room "${id}" isn't placed in any map.`);
     for (const a of room.actors) {
-      if (solid(id, a.x, a.y)) warn(a.node, 'This stands inside a solid tile.');
+      if (!a.type.startsWith('enemy:') && solid(id, a.x, a.y)) warn(a.node, 'This stands inside a solid tile.');
+      else if (a.type.startsWith('enemy:') && solid(id, a.x, a.y) && !['fly', 'surface', 'lurk', 'tumble', 'spin', 'burrow', 'teleport'].includes(game.enemies[a.type.slice(6)].behavior)) warn(a.node, 'This enemy starts inside a solid tile.');
       delete a.node;
     }
     for (const w of room.warps) if (solid(id, w.x, w.y)) warn(w.node, 'This warp is on a solid tile, so nobody can step on it.');
@@ -381,8 +486,14 @@ export function compile(files) {
     if (!id) return;
     const right = row[rx + 1], below = map.rooms[ry + 1]?.[rx];
     const bad = (other, list) => list.length && warn(nodes.room.get(id), `The edge between "${id}" and "${other}" doesn't line up at ${list.join(', ')}.`);
-    if (right) bad(right, [...Array(ROWS).keys()].filter((y) => solid(id, 15, y) !== solid(right, 0, y)).map((y) => `row ${y}`));
-    if (below) bad(below, [...Array(COLS).keys()].filter((x) => solid(id, x, 11) !== solid(below, x, 0)).map((x) => `column ${x}`));
+    if (game.rooms[id].maze) {
+      const last = game.rooms[id].maze.at(-1), go = (d) => map.rooms[ry + DIRS[d][1]]?.[rx + DIRS[d][0]];
+      for (const d of [last, game.rooms[id].exit]) if (d && !go(d)) fail(nodes.room.get(id), `This maze lets the hero out going ${d}, but there is no room that way.`);
+    }
+    // A maze sends the hero round again, so its edges need not match.
+    const loops = (other) => game.rooms[id].maze || game.rooms[other].maze;
+    if (right && !loops(right)) bad(right, [...Array(ROWS).keys()].filter((y) => solid(id, 15, y) !== solid(right, 0, y)).map((y) => `row ${y}`));
+    if (below && !loops(below)) bad(below, [...Array(COLS).keys()].filter((x) => solid(id, x, 11) !== solid(below, x, 0)).map((x) => `column ${x}`));
   }));
 
   game.roomId = (room) => room.id;

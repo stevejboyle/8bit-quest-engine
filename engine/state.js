@@ -6,9 +6,22 @@ export const SAVE_VERSION = 1;
 export function newState(start) {
   return {
     version: SAVE_VERSION, at: { ...start }, checkpoint: { ...start },
-    hp: 6, maxHp: 6, coins: 0, keys: 0, items: {}, equipped: null, flags: {}, vars: {}, seen: {}, frames: 0,
+    hp: 6, maxHp: 6, coins: 0, items: {}, equipped: null, flags: {}, vars: {}, seen: {}, frames: 0,
+    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false,
   };
 }
+
+// Fills in anything a save from an older version of the engine lacks.
+export function upgrade(saved) {
+  const s = { ...newState(saved.at), ...saved };
+  if (saved.keys) s.keyring = { '': saved.keys, ...s.keyring };
+  delete s.keys;
+  return s;
+}
+
+// Small keys belong to the dungeon they were found in. Outside dungeons they share one ring.
+export const keysHeld = (s) => s.keyring[s.dungeon] || 0;
+export function addKeys(s, n) { s.keyring[s.dungeon] = Math.max(0, keysHeld(s) + n); }
 
 export function heal(state, n) {
   const was = state.hp;
@@ -27,7 +40,7 @@ export class SaveSlot {
   read() {
     try {
       const s = JSON.parse(localStorage.getItem(this.key));
-      return s && s.version === SAVE_VERSION ? s : null;
+      return s && s.version === SAVE_VERSION ? upgrade(s) : null;
     } catch { return null; }
   }
 }

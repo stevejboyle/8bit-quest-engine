@@ -1,3 +1,5 @@
+import { keysHeld } from '../engine/state.js';
+
 // Reads a .quest file into a tree of lines, using indentation. Knows nothing about games.
 export class QuestError extends Error {
   constructor(message, at) {
@@ -56,7 +58,7 @@ export function parseTree(source, file) {
 // ---- expressions: `has key and coins >= 5`, `not met_elder`, `score + 1` ----
 // Compiles to a function of (state) that returns a number. Collects names it uses into `uses`.
 const BUILTIN = {
-  coins: (s) => s.coins, keys: (s) => s.keys, health: (s) => s.hp, max_health: (s) => s.maxHp, true: () => 1, false: () => 0,
+  coins: (s) => s.coins, keys: (s) => keysHeld(s), health: (s) => s.hp, max_health: (s) => s.maxHp, true: () => 1, false: () => 0,
 };
 export const READ_ONLY = new Set(Object.keys(BUILTIN));
 

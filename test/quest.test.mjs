@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { parseTree, parseExpr, tokens } from '../quest/parse.js';
 import { gather, compile } from '../quest/compile.js';
 import { commands, compileBlock } from '../quest/commands.js';
+import { behaviors } from '../engine/behaviors.js';
+import { reader } from '../scripts/files.mjs';
 import { wrap } from '../engine/ui.js';
 import { parseChannel } from '../engine/audio.js';
 
@@ -83,4 +85,31 @@ test('the tiny game in the guide works as printed', async () => {
   const tiny = guide.split('## A tiny complete game')[1].split('```')[1];
   const { warnings } = compile({ ...await gather('main.quest', async (n) => (n === 'main.quest' ? tiny : files[n])) });
   assert.deepEqual(warnings.filter((w) => w.startsWith('main.quest')), []);
+});
+
+const workshop = await gather('main.quest', reader('workshop'));
+const swapIn = (name, a, b) => { assert.ok(workshop[name].includes(a), `workshop has: ${a}`); return { ...workshop, [name]: workshop[name].replace(a, b) }; };
+
+test('the Workshop compiles with no warnings, and shows every enemy behavior', () => {
+  const { game, warnings } = compile(workshop);
+  assert.deepEqual(warnings, []);
+  const used = new Set(Object.values(game.enemies).map((e) => e.behavior));
+  assert.deepEqual(Object.keys(behaviors).filter((b) => !used.has(b)), []);
+});
+
+const kitMistakes = [
+  ['a wrong way to hit', 'arsenal.quest', 'weak=arrow', 'weak=arow', /"arow" isn't a way to hit something.*Did you mean "arrow"\?/],
+  ['a bow with nothing to fire', 'arsenal.quest', 'use=bow shot=arrow', 'use=bow', /A bow needs shot=NAME/],
+  ['guarded with no limbs', 'arsenal.quest', 'guarded limbs=eyelet:8:ring', 'guarded', /needs limbs=/],
+  ['a maze that leads nowhere', 'yard.quest', 'maze=left,left,right exit=up', 'maze=left,left,down exit=up', /no room that way/],
+  ['a goal that is not a room', 'main.quest', 'goal=kingden', 'goal=kingdn', /There is no room called "kingdn"\. Did you mean "kingden"\?/],
+];
+for (const [name, file, a, b, want] of kitMistakes) test(`explains ${name}`, () => assert.throws(() => compile(swapIn(file, a, b)), want));
+
+test('every behavior, trait and kind of item is in the guide', async () => {
+  const guide = await readFile(new URL('../docs/SCRIPTING.md', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../quest/compile.js', import.meta.url), 'utf8');
+  const list = (re) => [...re.exec(source)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  const kinds = list(/const ITEM_USES = \[(.*)\];/), traits = list(/flags: \[('grabs'.*?)\]/);
+  for (const word of [...Object.keys(behaviors), ...kinds.filter((k) => k !== 'keepsake'), ...traits]) assert.match(guide, new RegExp('`[^`\\n]*\\b' + word + '\\b'), word);
 });

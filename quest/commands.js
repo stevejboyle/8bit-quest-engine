@@ -2,6 +2,7 @@
 // Each entry checks its line while the file loads, then returns an async function that runs it.
 import { QuestError, parseExpr, READ_ONLY } from './parse.js';
 import { DIRS } from '../engine/input.js';
+import { addKeys } from '../engine/state.js';
 
 const TILE = 16;
 const fail = (n, m) => { throw new QuestError(m, n.at); };
@@ -110,7 +111,7 @@ export const commands = {
     return async (w) => {
       const s = w.state;
       if (kind === 'coins') s.coins = Math.max(0, s.coins - count);
-      else if (kind === 'key') s.keys = Math.max(0, s.keys - count);
+      else if (kind === 'key') addKeys(s, -count);
       else {
         s.items[id] = Math.max(0, (s.items[id] || 0) - count);
         if (!s.items[id]) { delete s.items[id]; if (s.equipped === id) w.game.nextItem(w, 1); }
@@ -152,6 +153,25 @@ export const commands = {
   },
   sound(n, ctx, args) { const [id] = words(args, n, 1, 1, 'sound NAME'); ctx.need('sound', id, n); return async (w) => w.sfx(id); },
   shake(n, ctx, args) { const [f = '20'] = words(args, n, 0, 1, 'shake 20'); const v = number(f, n); return async (w) => { w.shake = v; }; },
+  // light: lights up a dark room until the hero leaves. darken puts it out again.
+  light(n, ctx, args) { words(args, n, 0, 0, 'light'); return async (w) => { w.lit = true; }; },
+  darken(n, ctx, args) { words(args, n, 0, 0, 'darken'); return async (w) => { w.lit = false; }; },
+  // raise ITEM N: lets the hero carry that many more
+  raise(n, ctx, args) {
+    const [id, c] = words(args, n, 2, 2, 'raise ITEM 4');
+    ctx.need('item', id, n);
+    const more = number(c, n);
+    if (!ctx.item(id).max) fail(n, `"${id}" has no max=, so there is no limit to raise.`);
+    return async (w) => { const l = w.state.limits; l[id] = (l[id] || w.game.items[id].max) + more; };
+  },
+  // spawn ENEMY X Y: brings an enemy into the room
+  spawn(n, ctx, args) {
+    const [id, x, y] = words(args, n, 3, 3, 'spawn ENEMY X Y');
+    ctx.need('enemy', id, n);
+    const at = { x: number(x, n), y: number(y, n) };
+    if (at.x > 15 || at.y > 11) fail(n, 'X goes from 0 to 15 and Y from 0 to 11.');
+    return async (w) => { const a = w.spawn({ type: `enemy:${id}`, ...at }); w.spawn({ type: 'puff', px: a.x, py: a.y }); if (!a.invincible) w.hadEnemies = true; };
+  },
   // signal NAME: things in the room with appears=NAME or opens=NAME respond, and so does `on NAME`
   signal(n, ctx, args) { const [e] = words(args, n, 1, 1, 'signal NAME'); return async (w) => w.emit(e); },
   // remove ID: takes something with id=ID out of the room for good

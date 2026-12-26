@@ -3,9 +3,11 @@
 import { TILE, W, H } from './gfx.js';
 import { DIRS } from './input.js';
 import { UI } from './ui.js';
-import { actorTypes } from './actors.js';
+import { actorTypes } from './registry.js';
+import './actors.js';
 import { Player } from './player.js';
-import { addItem, heal } from './state.js';
+import { addItem, addKeys, heal } from './state.js';
+import { darken } from './dark.js';
 
 export const HUD = 48, COLS = 16, ROWS = 12, RW = COLS * TILE, RH = ROWS * TILE;
 const SLIDE = 36;
@@ -32,6 +34,8 @@ export class World {
     // Entering another map sets the place to come back to. Loading a save keeps the one it holds.
     const newMap = this.mapId && this.mapId !== map;
     this.mapId = map; this.map = def;
+    this.state.dungeon = def.dungeon || '';
+    this.lastTile = null;
     this.player.place(x * TILE, y * TILE, dir);
     if (newMap) this.state.checkpoint = { map, rx, ry, x, y, dir };
     this.enterRoom(rx, ry);
@@ -47,8 +51,9 @@ export class World {
     this.roomKey = `${this.mapId}/${rx},${ry}`;
     this.state.seen[this.roomKey] = true;
     const p = this.player;
-    this.state.at = { map: this.mapId, rx, ry, x: p.x / TILE, y: p.y / TILE, dir: p.dir };
+    if (!p.sail) this.markSpot();
     this.actors = []; this.pending = []; this.queue = [];
+    this.lit = !this.room.dark; this.used = {}; this.freeze = 0; this.maze = 0;
     const specs = this.room.actors || [];
     const solved = this.flag(`${this.roomKey}/clear`) && specs.some((s) => s.appears === 'clear' || s.opens === 'clear');
     specs.forEach((spec, i) => {
@@ -60,10 +65,23 @@ export class World {
       if (spec.appears && !this.flag(`${this.roomKey}/${spec.appears}`)) this.pending.push(s);
       else this.spawn(s);
     });
-    this.hadEnemies = this.actors.some((a) => a.enemy);
+    this.hadEnemies = this.foes().length > 0;
     // Do not re-trigger a warp the player is already standing on.
     this.warpArmed = !this.warpUnderPlayer();
     this.trigger('enter');
+  }
+
+  // Where a saved game picks up again.
+  markSpot() { const p = this.player; this.state.at = { map: this.mapId, rx: this.rx, ry: this.ry, x: p.x / TILE, y: p.y / TILE, dir: p.dir }; }
+
+  // Enemies that must fall before the room counts as clear.
+  foes() { return this.actors.filter((a) => a.enemy && !a.dead && !a.invincible); }
+
+  // The strongest thing of one kind that the hero owns, such as 'sword' or 'raft'.
+  best(kind) {
+    let top = null;
+    for (const id in this.state.items) { const d = this.game.items[id]; if (d?.kind === kind && (!top || d.power > top.power)) top = d; }
+    return top;
   }
 
   // Lines up the room's scripts for an event. They run once the hero is free to act.
@@ -104,7 +122,8 @@ export class World {
   }
 
   kill(a) { a.dead = true; }
-  forget(a) { a.dead = true; this.setFlag(a.id + '/gone'); }
+  // Removes something for good, and passes on the event it was set to fire.
+  forget(a) { a.dead = true; this.setFlag(a.id + '/gone'); if (a.fires) this.emit(a.fires); }
 
   // ---- tiles and collision ----
   tile(tx, ty) { return this.game.tiles[this.room.art[ty]?.[tx]] || null; }
@@ -117,15 +136,18 @@ export class World {
     for (const [px, py] of [[b.x, b.y], [x2, b.y], [b.x, y2], [x2, y2]]) {
       const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
       if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) {
+        if (a === this.player && this.room.maze) continue;
         // Only the player may leave, and only where another room exists.
         if (a !== this.player || !this.roomAt(this.rx + Math.sign(Math.floor(tx / COLS)), this.ry + Math.sign(Math.floor(ty / ROWS)))) return true;
         continue;
       }
-      if (this.tile(tx, ty)?.solid) return true;
+      const l = a === this.player && a.ladder;
+      if (this.tile(tx, ty)?.solid && !(l && l.x === tx * TILE && l.y === ty * TILE)) return true;
     }
     const now = this.box(a);
     for (const o of [...this.actors, this.player]) {
-      if (o === a || o.dead || !o.solid) continue;
+      if (o === a || o.dead || !o.solid || o.hidden) continue;
+      if (o.oneWay && a === this.player && a.dir === o.oneWay) continue;
       if (o === this.player && a.enemy) continue;
       const ob = this.box(o);
       if (overlap(b, ob) && !overlap(now, ob)) return true;
@@ -141,15 +163,38 @@ export class World {
   }
 
   // ---- hitting things ----
-  // Tries a blow against every actor in `box`. `kind` is 'sword', 'beam' or 'blast'.
+  // Tries a blow against every actor in `box`. `kind` is 'sword', 'beam', 'arrow', 'boomerang',
+  // 'fire', 'magic', 'bomb' or 'flute'.
   strike(box, kind, dmg, dir, already = new Set()) {
     let hit = false;
     for (const a of [...this.actors]) {
-      if (a.dead || already.has(a) || !a.hit || a.z > 6 || !overlap(box, this.box(a))) continue;
+      if (a.dead || a.hidden || already.has(a) || !a.hit || a.z > 6 || !overlap(box, this.box(a))) continue;
       already.add(a);
       if (a.hit(this, { kind, dmg, dir }) !== false) hit = true;
     }
     return hit;
+  }
+
+  // Sends a shot from an actor. `at: 'hero'` aims it, and `spread` fans out that many.
+  shoot(from, name, { at, dir = from.dir, spread = 1 } = {}) {
+    const s = { ...(this.game.shots[name] || {}) }, b = this.box(from);
+    const px = b.x + b.w / 2 - 8, py = b.y + b.h / 2 - 8, speed = s.speed || (at ? 1.7 : 2);
+    if (!at) this.spawn({ type: 'shot', ...s, speed, px, py, dir });
+    else {
+      const mid = Math.atan2(this.player.y - py, this.player.x - px);
+      for (let i = 0; i < spread; i++) {
+        const a = mid + (i - (spread - 1) / 2) * 0.38, c = Math.cos(a), n = Math.sin(a);
+        this.spawn({ type: 'shot', ...s, px, py, vx: c * speed, vy: n * speed, dir: Math.abs(c) > Math.abs(n) ? (c < 0 ? 'left' : 'right') : (n < 0 ? 'up' : 'down') });
+      }
+    }
+    this.sfx('shoot');
+  }
+
+  // A random tile that passes the test, or null.
+  someTile(test) {
+    const all = [];
+    for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) if (test(this.tile(x, y), x, y)) all.push([x, y]);
+    return all.length ? all[Math.floor(Math.random() * all.length)] : null;
   }
 
   drop(x, y, table) {
@@ -178,12 +223,16 @@ export class World {
   // Adds something to the hero's belongings without any fuss.
   collect(id, n = this.game.items[id].amount || 1) {
     const def = this.game.items[id], st = this.state;
-    if (def.kind === 'coins') st.coins += n;
-    else if (def.kind === 'key') st.keys += n;
+    if (def.kind === 'coins') st.coins = Math.min(def.max || Infinity, st.coins + n);
+    else if (def.kind === 'key') addKeys(st, n);
+    else if (def.kind === 'map' || def.kind === 'compass') (st.charts[st.dungeon] ||= {})[def.kind] = true;
+    else if (def.kind === 'freeze') this.freeze = Infinity;
     else if (def.kind === 'heal') this.heal(n);
     else if (def.kind === 'heart') { st.maxHp += 2 * n; st.hp = st.maxHp; }
     else {
       addItem(st, id, n);
+      const max = st.limits[id] || def.max;
+      if (max && st.items[id] > max) st.items[id] = max;
       if (def.equip && !st.equipped) st.equipped = id;
     }
     this.setFlag(`got/${id}`);
@@ -218,9 +267,10 @@ export class World {
     if (e.input.pressed('start')) { this.sfx('ok'); e.push(this.game.pauseScene(this)); return; }
     this.player.update(e.input);
     if (this.busy) return;
-    for (const a of [...this.actors]) if (!a.dead) this.updateActor(a);
+    if (this.freeze) this.freeze--;
+    for (const a of [...this.actors]) if (!a.dead && !(this.freeze && (a.enemy || a.type === 'shot'))) this.updateActor(a);
     this.actors = this.actors.filter((a) => !a.dead);
-    if (this.hadEnemies && !this.actors.some((a) => a.enemy)) { this.hadEnemies = false; this.emit('clear'); }
+    if (this.hadEnemies && !this.foes().length) { this.hadEnemies = false; this.emit('clear'); }
     if (this.state.hp <= 0) { this.fall(); return; }
 
     this.checkSteps();
@@ -247,8 +297,8 @@ export class World {
       if (!a.heavy) this.move(a, dx * 3, dy * 3);
       if (--a.knock.n <= 0) a.knock = null;
     } else if (a.stun) a.stun--;
-    else a.update?.(this);
-    if (a.enemy && a.touch && !a.dead && a.z < 8 && overlap(this.box(a), this.box(this.player))) this.player.hurt(a.touch, a);
+    else a.think ? a.think(this) : a.update?.(this);
+    if (a.enemy && !a.hidden && !a.stun && !a.dead && a.z < 8 && overlap(this.box(a), this.box(this.player))) a.contact(this);
   }
 
   async warp(to, sound) {
@@ -263,14 +313,37 @@ export class World {
     let dx = 0, dy = 0;
     if (cx < 0) dx = -1; else if (cx >= RW) dx = 1; else if (cy < 0) dy = -1; else if (cy >= RH) dy = 1;
     if (!dx && !dy) return;
+    const [tx, ty] = this.mazeTurn(dx, dy);
+    if (tx === null) return;
     const old = this.engine.gfx.make(RW, RH);
     this.drawRoom(this.on(old.getContext('2d')), this.room, false);
     const from = { x: p.x, y: p.y };
     if (dx) p.x = dx > 0 ? -p.ox : RW - p.w - p.ox;
     if (dy) p.y = dy > 0 ? -p.oy : RH - p.h - p.oy;
     p.stopAction();
-    this.enterRoom(this.rx + dx, this.ry + dy);
+    const step = this.maze;
+    this.enterRoom(this.rx + tx, this.ry + ty);
+    if (!tx && !ty) this.maze = step;
     this.slide = { n: 0, dx, dy, old, from: { x: from.x - dx * RW, y: from.y - dy * RH } };
+  }
+
+  // In a maze room every way out leads back in, until the hero takes the right turns in order.
+  mazeTurn(dx, dy) {
+    const m = this.room.maze, dir = dx ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+    if (!m || dir === this.room.exit) return [dx, dy];
+    this.maze = m[this.maze] === dir ? this.maze + 1 : +(m[0] === dir);
+    if (this.maze < m.length) return [0, 0];
+    this.sfx('secret');
+    return [dx, dy];
+  }
+
+  // Something seized the hero and carries them back to where they came into this place.
+  async carryOff() {
+    if (this.busy) return;
+    this.busy = true;
+    this.sfx('fall');
+    await this.engine.transition(() => this.load(this.state.checkpoint));
+    this.busy = false;
   }
 
   async fall() {
@@ -313,7 +386,8 @@ export class World {
     g.ctx.drawImage(this.background(room, (this.engine.frame >> 5) % 2), 0, 0);
     const list = withPlayer ? [...this.actors, this.player] : [...this.actors];
     list.sort((a, b) => (a.layer || 0) - (b.layer || 0) || a.y + a.oy + a.h - (b.y + b.oy + b.h));
-    for (const a of list) if (!(a.inv && a !== this.player && a.inv % 4 < 2)) a.draw(g, this);
+    if (withPlayer && this.player.ladder) { const l = this.player.ladder; g.sprite(l.sprite.sprite, l.sprite.pal, l.x, l.y, { turn: l.turn }); }
+    for (const a of list) if (a === this.player || (!a.hidden && !(a.inv && a.inv % 4 < 2) && !(a.unseen && !a.inv && !a.stun))) a.draw(g, this);
   }
 
   draw(g, e) {
@@ -331,6 +405,7 @@ export class World {
       Object.assign(p, to);
       v.ctx.restore();
     } else this.drawRoom(v, this.room);
+    if (!this.lit) darken(v, this);
     const jolt = this.shake ? (this.shake % 4 < 2 ? 2 : -2) : 0;
     g.ctx.drawImage(view, 0, HUD + jolt);
     this.game.drawHud(g, this);

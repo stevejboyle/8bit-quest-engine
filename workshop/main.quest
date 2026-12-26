@@ -1,0 +1,486 @@
+// The Workshop: one of everything in the engine, for trying things out and copying from.
+// This is a test area, not part of any game. Play it with: npm start, then http://localhost:8080/?game=workshop
+include "art.quest"
+include "audio.quest"
+include "things.quest"
+include "arsenal.quest"
+include "yard.quest"
+
+game "The Workshop"
+  subtitle "One of everything"
+  music title
+  start hall 7 8 up
+  hero sprites=hero palette=hero weapon=sword weaponpalette=steel
+  begin
+    give sword quietly
+    give coin 60 quietly
+    narrate "This is a test area. Talk to Tinker, up on the left, for every tool."
+
+scene all_tools
+  give bombs quietly
+  give boomerang quietly
+  give farboomerang quietly
+  give bow quietly
+  give candle quietly
+  give everflame quietly
+  give wand quietly
+  give spellbook quietly
+  give flute quietly
+  give bait quietly
+  give tonic quietly
+  give raft quietly
+  give ladder quietly
+  give glove quietly
+  give brightsword quietly
+  give greatshield quietly
+  give redtunic quietly
+  sound fanfare
+
+map workshop "The Workshop" music=hollow dungeon goal=kingden
+  row drakeden biterden bloomden hydraden wormden
+  row ringden crabden echoden sorcererden kingden
+  row wetfoes knights tricksters casters grabbers
+  row shop darkroom hall crossing vault
+
+room drakeden
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X---------------
+    X---------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Drake. Dodge the fan of fire."
+  enemy drake 7 2
+  on enter when not drakeden_done
+    music boss
+  on clear
+    set drakeden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room biterden
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Biter. Its hide shrugs off steel. Feed it bombs, or daze it with a blast and then strike."
+  enemy biter 7 3
+  on enter when not biterden_done
+    music boss
+  on clear
+    set biterden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room bloomden
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Bloom. Cut away the four mouths first."
+  enemy bloom 7 4
+  on enter when not bloomden_done
+    music boss
+  on clear
+    set bloomden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room hydraden
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Hydra. Three heads, and they do not go quietly."
+  enemy hydra 7 1
+  on enter when not hydraden_done
+    music boss
+  on clear
+    set hydraden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room wormden
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ---------------X
+    ---------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Worm. It gets shorter with every blow."
+  enemy worm 7 4
+  on enter when not wormden_done
+    music boss
+  on clear
+    set wormden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room ringden
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X---------------
+    X---------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Ring. Break the circle before the center."
+  enemy ringeye 7 4
+  on enter when not ringden_done
+    music boss
+  on clear
+    set ringden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room crabden
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Crab. Only an arrow in the open eye will do."
+  enemy crab 6 2
+  on enter when not crabden_done
+    music boss
+  on clear
+    set crabden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room echoden
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Great Eye. It hates the Flute."
+  enemy greateye 6 3
+  on enter when not echoden_done
+    music boss
+  on clear
+    set echoden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room sorcererden
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Sorcerer. Unseen until struck. When it falls to its knees, end it with an arrow."
+  enemy sorcerer 6 3
+  on enter when not sorcererden_done
+    music boss
+  on clear
+    set sorcererden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room kingden
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ---------------X
+    ---------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Gloop King, from Lantern Hollow."
+  enemy gloopking 7 3
+  on enter when not kingden_done
+    music boss
+  on clear
+    set kingden_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room wetfoes
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X----oooooo----X
+    X----oooooo----X
+    X---------------
+    X---------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  enemy lurker 6 3
+  enemy sinker 4 8
+  enemy sinker 11 8
+  enemy hopper 12 3
+  enemy hopper 3 5
+
+room knights
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--P--------P--X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--P--------P--X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  enemy knight 5 5
+  enemy darkknight 10 7
+  enemy goblin 8 3 carries=clock
+
+room tricksters
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  enemy bigblob 4 4
+  enemy asp 11 3
+  enemy curse 10 8
+  enemy blessing 4 8
+  enemy tumbleweed 11 6
+
+room casters
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--P--------P--X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--P--------P--X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  enemy wizard 5 5
+  enemy wizard 10 7
+  enemy jelly 8 3
+
+room grabbers
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ---------------X
+    ---------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  enemy hand 1 1
+  enemy blade 1 1
+  enemy blade 14 10
+  enemy shade 6 4
+  enemy shade 9 7
+  enemy petals 11 4
+
+room shop
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X---------------
+    X---------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXXXXXXXXXXX
+  npc 7 2 "Quill" sprites=folk palette=folkRed "Just walk into what you want. The coins sort themselves out."
+  sale 4 5 bait 5
+  sale 7 5 bombs 10 4
+  sale 10 5 greatshield 40 once id=shieldsale
+  treasure 12 9 coin 50 id=pocketmoney
+
+room darkroom dark
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXXXXXXXXXXX
+  sign 8 3 "A dark room. Use the Candle, or feel your way."
+  enemy bat 11 8
+  enemy asp 11 3
+  treasure 3 9 coin 30 id=darkcoins
+
+room hall
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    ----------------
+    ----------------
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  npc 4 3 "Tinker" sprites=elder palette=folkPurple
+    ask "Welcome to the Workshop! What do you need?"
+      option "Every tool"
+        run all_tools
+        say "There. Pick one with START, use it with B. Your sword is on A."
+      option "Fill my hearts"
+        heal all
+        say "Good as new."
+      option "10 more hearts" when max_health < 20
+        give vessel 7 quietly
+        say "Now nothing here can hurry you."
+      option "Where is everything?"
+        say "Puzzles are on this floor. Foes are one room up, and bosses are in the two rows above that."
+        say "The yard is outside, to the south. It has a raft, a maze and things to burn."
+      option "Nothing"
+        say "Mind your fingers."
+  sign 11 3 "UP: foes, then bosses. LEFT: the dark. RIGHT: ladder, gates and false walls. DOWN: the yard."
+  warp 7 11 wide -> garden 7 3 down
+
+room crossing
+  art
+    XXXiXXX--XXXiXXX
+    X---X------o---X
+    X----------o---X
+    X---X------o---X
+    X---X------o---X
+    ----X------o----
+    ----X------o----
+    X---X------o---X
+    X----------o---X
+    X---X------o---X
+    X---X------o---X
+    XXXXXXXXXXXXXXXX
+  sign 6 3 "The Ladder spans the dark water. Walk straight at it."
+  oneway 4 2 left
+  falsewall 4 8 tile=X
+  sign 2 5 "Out by the top gate, one way only. Back in through the wall below, which isn't really there."
+  treasure 13 9 fairy id=farfairy
+
+room vault
+  art
+    XXXiXXX--XXXiXXX
+    X--------X-----X
+    X--------X-----X
+    X--------X-----X
+    X--------XXX-XXX
+    ---------------X
+    ---------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXXXXXXXXXXX
+  sign 2 3 "This foe carries a key. The lock leads to the map. The heavy block needs the Power Glove."
+  enemy bones 5 8 carries=smallkey
+  lock 12 4 id=vaultlock
+  treasure 11 2 dungeonmap id=vaultmap
+  treasure 13 2 compass id=vaultcompass
+  block 4 9 heavy fires=found
+  stairs 12 9 -> garden 7 3 down appears=found
+  statue 14 6 shoots=130 shot=fireball
+  statue 7 2 wakes=knight

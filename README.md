@@ -28,11 +28,14 @@ npm run check      # check the scripts for mistakes
 npm test           # test the script language
 ```
 
+**The Workshop** is a test area with one of every tool, enemy, boss and dungeon trick, for trying things and copying from. Run `npm start` and open http://localhost:8080/?game=workshop. Talk to Tinker for all the tools. `npm run check -- workshop` and `npm run build -- workshop` work on it too.
+
 ## Layout
 
 | Folder | Holds |
 |---|---|
-| `game/` | The demo, all in script |
+| `game/` | The demo, all in script, and `arsenal.quest`, a kit of tools, enemies and bosses for any game |
+| `workshop/` | The test area |
 | `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands |
 | `engine/` | Rooms, hero, enemies, drawing, sound, input, menus, saving |
 | `docs/` | The scripting guide |

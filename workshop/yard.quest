@@ -1,0 +1,184 @@
+// The yard: outdoor pieces. Raft, fire, secrets, a maze, falling rocks.
+
+map yard "The Yard" music=wilds
+  row landing pond garden thicket glade
+  row -       -    slope  twisty  clearing
+
+room garden
+  art
+    ^^^^^^^CC^^^^^^^
+    ^^^^^^^::^^^^^^^
+    ^......::......^
+    T......::......T
+    T..............T
+    ................
+    ................
+    T..............T
+    T..............T
+    T......::......T
+    T......::......T
+    TTTTTTT::TTTTTTT
+  warp 7 1 wide -> hall 7 10 up
+  sign 5 3 "LEFT: a dock for the Raft. RIGHT: things to burn, and a maze beyond. DOWN: mind the rocks."
+
+room pond
+  art
+    TTTTTTTTTTTTTTTT
+    T~~~~~~~~~~~...T
+    ~~~~~~~~~~~~...T
+    ~~~~~~~~~~~~...T
+    ~~~~~~~~~~~~...T
+    ~~~~~~~~~~~d....
+    ~~~~~~~~~~~~....
+    ~~~~~~~~~~~~...T
+    ~~~~~~~~~~~~...T
+    ~~~~~~~~~~~~...T
+    T~~~~~~~~~~~...T
+    TTTTTTTTTTTTTTTT
+  sign 12 3 "Stand on the dock and walk at the water. The Raft carries you to the far side."
+  enemy lurker 6 3
+
+room landing
+  art
+    TTTTTTTTTTTTTTTT
+    T.....~~~~~~~~~T
+    T.....~~~~~~~~~~
+    T.....~~~~~~~~~~
+    T.....~~~~~~~~~~
+    T....d~~~~~~~~~~
+    T.....~~~~~~~~~~
+    T.....~~~~~~~~~~
+    T.....~~~~~~~~~~
+    T.....~~~~~~~~~~
+    T.....~~~~~~~~~T
+    TTTTTTTTTTTTTTTT
+  chest 2 3 vessel id=landingchest
+
+room thicket
+  art
+    TTTTTTTTTTTTTTTT
+    T..............T
+    T..............T
+    T..............T
+    T..............T
+    ................
+    ................
+    T..............T
+    T..............T
+    T..............T
+    T..............T
+    TTTTTTT..TTTTTTT
+  sign 3 3 "One of these bushes hides a stairway. Fire will find it."
+  bush 6 3
+  bush 9 3
+  bush 12 3 id=secretbush fires=found
+  stairs 12 3 -> cellar 7 9 up appears=found
+  enemy spearman 5 8
+  enemy spearman 11 8
+  on found
+    narrate "Stairs! They were under the bush all along."
+
+// Left, left, right leads on. Going up always leads out.
+room twisty maze=left,left,right exit=up
+  art
+    TTTTTTT..TTTTTTT
+    T..............T
+    T..T........T..T
+    T..............T
+    T..............T
+    ................
+    ................
+    T..............T
+    T..............T
+    T..T........T..T
+    T..............T
+    TTTTTTT..TTTTTTT
+  sign 7 3 "Left, left, right. Any other way and you start again. Up leads out."
+
+room clearing
+  art
+    TTTTTTTTTTTTTTTT
+    T..............T
+    T....*....*....T
+    T..............T
+    T..............T
+    ...............T
+    ...............T
+    T..............T
+    T....*....*....T
+    T..............T
+    T..............T
+    TTTTTTTTTTTTTTTT
+  treasure 8 5 masterkey id=mazeprize
+  // Bait keeps this one busy. The script also takes it as a toll.
+  npc 12 8 "Grumble" sprites=goblin palette=wooden dir=left id=grumble
+    if has bait
+      say "Is that a roast? For me?"
+      take bait
+      say "Best day ever."
+      remove grumble
+    else
+      say "Grumble, grumble. So hungry."
+
+room glade
+  art
+    TTTTTTTTTTTTTTTT
+    T..............T
+    T..............T
+    T..............T
+    T..............T
+    ...............T
+    ...............T
+    T..............T
+    T..............T
+    T..............T
+    T..............T
+    TTTTTTTTTTTTTTTT
+  sign 3 3 "Play the Flute here."
+  on flute
+    if not has everflame
+      narrate "The tune echoes, but the glade wants you to try the other tools first."
+    else
+      ask "The wind picks up. Where to?"
+        option "The Workshop"
+          warp hall 7 8 up
+        option "Stay"
+          narrate "The wind dies down."
+
+room slope
+  art
+    TTTTTTT::TTTTTTT
+    ^......::......^
+    ^......::......^
+    ^......::......^
+    ^......::......^
+    ^......::......T
+    ^......::......T
+    ^......::......^
+    ^......::......^
+    ^......::......^
+    ^......::......^
+    ^^^^^^^^^^^^^^^^
+  enemy boulder 4 1
+  enemy boulder 11 1
+  chest 7 9 coin 40 id=slopechest
+
+map undercroft "Cellar" music=hollow
+  row cellar
+
+room cellar
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXXXXXXXXXXX
+  stairs 7 10 -> thicket 12 5 down
+  treasure 7 4 sunsword id=cellarsword

@@ -47,6 +47,12 @@ room den
       "There's a chest up there."
 ```
 
+## The ready-made kit
+
+`include "arsenal.quest"` (after the other three) adds about 20 tools and treasures, 21 enemies and 9 bosses, with their art. Use them by name, or copy one into your own file and retune it.
+
+**The Workshop** is a test area with one of everything, and every line in it is there to copy from. Run `npm start` and open http://localhost:8080/?game=workshop. Its files are in `workshop/`. A folder can use anything in `game/` as well as its own files, so you can start a new game in a folder of its own the same way, and check it with `npm run check -- FOLDER`.
+
 ## The game block
 
 ```
@@ -59,7 +65,7 @@ game "Title"
     narrate "It begins."
 ```
 
-`sprites=hero` uses the sprites `heroDown`, `heroUp`, `heroSide1` and `heroSide2`.
+`sprites=hero` uses the sprites `heroDown`, `heroUp`, `heroSide1` and `heroSide2`. The hero starts with a plain shield that stops simple shots from the front. Add `shield=0` to make them find one.
 
 ## Rooms and maps
 
@@ -82,6 +88,24 @@ Tiles in the demo art (add your own with `tile`, see Art):
 | `T` tree, `^` cliff, `C` cave mouth | `b` bed, `B` shelf, `p` pot, `m` doormat | `P` pillar, `o` dark water |
 | `~` water, `=` bridge | `%` black, solid | |
 
+### Dungeons
+
+```
+map crypt "The Crypt" music=hollow dungeon goal=throne
+  row hall throne
+```
+
+On a `dungeon` map, small keys only fit that dungeon's locks, and rooms stay off the chart until the hero visits them or finds the dungeon map. `goal=` is the room the compass points to. If one dungeon spans several maps, give each the same name: `dungeon=crypt`.
+
+### Dark rooms and mazes
+
+```
+room cave dark                               // black until lit by a candle, or the `light` command
+room woods maze=left,left,right exit=up      // loops until the hero goes left, left, right
+```
+
+In a maze, going `exit=` always leads out. The last turn and the exit both need a room on that side.
+
 ### What goes in a room
 
 | Line | What it is |
@@ -91,17 +115,24 @@ Tiles in the demo art (add your own with `tile`, see Art):
 | `sign 9 5 "Text"` | A sign |
 | `chest 5 6 bombs 6` | A chest holding an item, with an optional count. Lines underneath run after it opens |
 | `treasure 7 5 vessel` | An item standing in the open, taken once |
-| `enemy slime 5 4` | An enemy. They return when you do |
+| `enemy slime 5 4` | An enemy. They return when you do. `carries=smallkey` makes it hold an item and drop it when beaten |
 | `lock 7 0 wide "Text"` | A locked door that takes a small key. `needs=gatekey` asks for a certain item instead |
 | `shutter 7 11 wide opens=clear` | Bars that drop behind the hero and lift on an event |
 | `crack 10 3` | A weak wall that only a bomb opens |
-| `block 5 5` | A block to push |
+| `block 5 5` | A block to push. `heavy` needs the Power Glove |
 | `switch 8 3` | Fires the `switch` event when a block rests on it |
+| `stairs 12 9 -> cellar 7 9 up` | A stairway. Unlike a warp it can be hidden: add `appears=found` |
+| `bush 6 3` | A bush that fire burns away |
+| `falsewall 4 8 tile=X` | Looks like that tile, but the hero can walk through |
+| `oneway 4 2 left` | A gate that only lets the hero through in that direction |
+| `statue 7 2` | A statue. `shoots=130 shot=fireball` makes it fire, and `wakes=knight` makes it come alive when touched |
+| `sale 4 5 bait 5` | An item for sale: X Y ITEM PRICE, then an optional count. `once` sells it one time only |
 
 Any of these can also take:
 
 - `id=NAME`, to name it for `walk`, `face` and `remove`. Give chests and doors an id too: saves remember them by it, so you can reorder the room later without upsetting old saves.
 - `appears=clear`, to stay hidden until an event.
+- `fires=NAME` on a `bush`, `crack`, `block` or `lock`, to send that event when it's burned, blown open, pushed or unlocked. This is how you hide a stairway: `bush 12 3 fires=found`, then `stairs 12 3 -> cellar 7 9 up appears=found`.
 - `when CONDITION` at the end of the line, to be there only if it's true on entering the room.
 
 ### Events
@@ -114,6 +145,7 @@ Any of these can also take:
   on clear                         // every enemy here is beaten
   on switch                        // a block is on the switch
   on step 7 5 2 1                  // stepping on X Y, optional WIDTH HEIGHT
+  on flute                         // the flute is played here
   on prize                         // your own event, sent with: signal prize
 ```
 
@@ -163,6 +195,7 @@ Conditions can use `has ITEM`, `count ITEM`, `coins`, `keys`, `health` and `max_
 |---|---|
 | `give bombs 4` | Holds it up with a fanfare. Add `quietly` to skip that |
 | `take coin 15` | Removes some. `take flame all` removes every one |
+| `raise bait 4` | Lets the hero carry that many more. The item needs a `max=` |
 | `heal 2` or `heal all` | Restores half hearts |
 | `hurt 1` | Takes half hearts, but never the last one |
 
@@ -177,6 +210,8 @@ Conditions can use `has ITEM`, `count ITEM`, `coins`, `keys`, `health` and `max_
 | `walk elder left 3` | Walks someone that many tiles. Use `hero` for the hero |
 | `face elder up` | Turns someone |
 | `remove elder` | Takes something out of the room for good |
+| `spawn slime 5 4` | Brings an enemy into the room |
+| `light` and `darken` | Lights a dark room, or puts it out |
 | `signal prize` | Fires your own event in this room |
 | `warp ROOM X Y up` | Moves the hero. The script ends there |
 | `save` | Saves the game |
@@ -202,7 +237,45 @@ item tonic "Red Tonic" sprite=potion palette=potion
     heal all
 ```
 
-`use=` can be `coins`, `key` (small key), `heart` (one more heart for good), `heal`, `bomb`, or nothing for a keepsake. The item named by `weapon=` in the game block is swung with A.
+`use=` says how it works. Leave it out for a keepsake. The item named by `weapon=` in the game block is swung with A.
+
+**Picked up:** `coins`, `key` (small key), `heart` (one more heart for good), `heal`, `freeze` (every enemy in the room stands still), `map` and `compass` (for the dungeon they're found in).
+
+**Work by being owned:**
+
+| `use=` | Does |
+|---|---|
+| `sword` | A stronger sword. The best one owned is used. `power=2` is two hits in one |
+| `shield` | `power=2` also stops shots marked `shield=2` |
+| `armor` | Divides damage by `power=`. `wear=PALETTE` recolors the hero |
+| `raft` | Sails from a tile marked `dock`, straight across water to the far side |
+| `ladder` | Spans one tile of water or a gap |
+| `glove` | Pushes heavy blocks |
+| `masterkey` | Opens every plain lock |
+
+**Used with B:**
+
+| `use=` | Does |
+|---|---|
+| `bomb` | Drops a bomb |
+| `boomerang` | Stuns enemies and fetches small things. `range=` is in tiles |
+| `bow` | Fires `shot=`. `ammo=coin cost=1` says what each arrow uses up |
+| `wand` | Fires `shot=`. With the item named by `ignites=`, it leaves a fire behind |
+| `candle` | Throws a flame and lights the room, once each visit. `power=2` has no limit |
+| `flute` | Fires `on flute` in the room. If nothing answers, the item's own `on use` runs |
+| `bait` | Draws every enemy marked `hungry` |
+
+`max=8` limits how many can be carried. `flutters` makes an item drift about when it's dropped or standing in the open.
+
+### Shots
+
+What bows, wands, statues and enemies fire:
+
+```
+shot fireball sprite=pellet palette=ember speed=1.8 power=1 shield=2
+```
+
+`shield=2` needs a stronger shield, and `shield=none` can't be stopped. Add `aims` to turn the picture the way it flies, `spins`, `returns` to come back like a boomerang, or `ghostly` to pass through walls. How hard the hero's own arrows and spells hit is the `power=` of the bow or wand.
 
 ## Enemies
 
@@ -217,10 +290,47 @@ enemy redslime sprites=slime1,slime2 palette=slimeRed health=3 touch=1 behavior=
 | `hop` | Hops a tile, rests, repeats |
 | `fly` | Flutters over everything |
 | `walk` | Patrols, and shoots when lined up if `shoots=95` is set (steps between shots, at least 61) |
+| `charge` | Wanders, then rushes when the hero is straight ahead |
+| `jump` | Springs about in long arcs |
+| `burrow` | Travels underground. The last sprite is the mound |
+| `surface` | Pops out of water to shoot. The last sprite is the ripple |
+| `teleport` | Appears in line with the hero, casts, vanishes. With `unseen` it never shows itself |
+| `trap` | Waits, and rushes when the hero crosses its row or column |
+| `lurk` | Creeps out of the walls. Pair it with `grabs` |
+| `spin` | Whirls about, and can only be hurt while resting |
+| `tumble` | Bounces down the screen over and over. Can't be beaten |
 | `turret` | Stays put, opens to shoot. Only hurt while open |
+| `snake` | A long body, one piece for each point of health. The second sprite is the body |
+| `pace` | A boss that paces and fires a fan of `spread=3` shots. With `blinks=150` it's only hurt while its eye is open |
 | `leap` | A 32 by 24 boss that leaps. Meaner at half health, with `summons=slime` and `palette2=` |
 
 `health` is sword hits, `touch` is half hearts, and drops are percentages. New kinds of movement are written in `engine/behaviors.js`.
+
+### Traits
+
+Mix any of these with any behavior.
+
+| Option | Does |
+|---|---|
+| `shot=NAME` | What it shoots. `spread=3` fans out that many |
+| `armor=front` | Blows from the front bounce off |
+| `immune=arrow,fire` | These do nothing |
+| `weak=arrow` | Only these hurt it |
+| `fatal=arrow` | These beat it in one hit |
+| `finisher=arrow` | At zero health it drops, then gets back up unless this ends it |
+| `splits=slime:2` | A blow that doesn't beat it splits it into that many |
+| `leaves=NAME` | Another enemy appears where it fell |
+| `limbs=NAME:4:ring` | Grows that many of another enemy: `fixed` around it, circling in a `ring`, or on a `neck` |
+| `guarded` | Can't be hurt while it has limbs |
+| `eats=2` | Safe until it's dazed by a blast. Swallowing a bomb does this much damage |
+| `grabs` | Carries the hero back to the entrance |
+| `swallows` | Holds the hero until beaten. `swallows=greatshield` eats that item too |
+| `jinx=240` | Its touch stops the sword for that many steps. `jinx=forever` lasts until something with `jinx=cure` is touched |
+| `leader` | When it falls, the rest like it fall too |
+| `hungry` | Goes for bait |
+| `invincible` | Can't be hurt, and doesn't count for `on clear` |
+
+The ways to hit something are `sword`, `beam`, `arrow`, `boomerang`, `fire`, `magic`, `bomb` and `flute`. An enemy bigger than 16 by 16 only needs bigger art.
 
 ## Art
 
@@ -233,7 +343,7 @@ sprite king1 mirror                // draw the left half only
 tile ~ tWater1 tWater2 palette=water solid low
 ```
 
-Characters and tiles are 16 by 16. Two pictures on a tile animate it. `solid` blocks walking, and `low` lets shots fly over. Characters can have one sprite (`elder`) or three (`folkDown`, `folkUp`, `folkSide`).
+Characters and tiles are 16 by 16. Two pictures on a tile animate it. `solid` blocks walking, and `low` lets shots fly over. `water` can be sailed and bridged by the ladder, `gap` only bridged, `dock` is where the raft leaves from, and `glow` gives light in dark rooms. Characters can have one sprite (`elder`) or three (`folkDown`, `folkUp`, `folkSide`).
 
 Colours are codes from the console's fixed palette. The second digit is the hue, and the first is how light it is, from 0 (dark) to 3 (pale). Usable codes are 00 to 0C, 10 to 1C, 20 to 2C and 31 to 3C, plus 0F black and 2D dark grey.
 

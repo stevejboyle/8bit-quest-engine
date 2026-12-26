@@ -2,7 +2,7 @@
 import { W, H } from './gfx.js';
 import { Menu, wrap } from './ui.js';
 import { World } from './world.js';
-import { newState, SaveSlot, addItem } from './state.js';
+import { newState, SaveSlot, keysHeld } from './state.js';
 
 function big(g, str, y, code, scale = 2) {
   g.ctx.save();
@@ -51,16 +51,6 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     w.state.equipped = own[(own.indexOf(w.state.equipped) + step + own.length) % own.length];
   };
 
-  game.useItem = (w, id) => {
-    const def = game.items[id];
-    if (def.kind === 'bomb') {
-      if (w.actors.some((a) => a.type === 'bomb')) return;
-      addItem(w.state, id, -1);
-      w.spawn({ type: 'bomb', px: w.player.x, py: w.player.y + 2 });
-      w.sfx('move');
-    } else if (def.onUse) w.run(() => def.onUse(w));
-  };
-
   game.drawHud = (g, w) => {
     const s = w.state;
     g.rect(0, 0, W, 48, 0x0f);
@@ -70,25 +60,30 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     const mx = 12 + (56 - cw * cols >> 1), my = 7 + (34 - ch * rows.length >> 1);
     rows.forEach((r, ry) => r.forEach((id, rx) => {
       if (!id) return;
-      const here = rx === w.rx && ry === w.ry;
+      const here = rx === w.rx && ry === w.ry, chart = s.charts[s.dungeon] || {};
       if (here || s.seen[`${w.mapId}/${rx},${ry}`]) g.rect(mx + rx * cw, my + ry * ch, cw - 1, ch - 1, here ? 0x2a : 0x00);
-      else g.rect(mx + rx * cw + (cw >> 1) - 1, my + ry * ch + (ch >> 1) - 1, 2, 2, 0x2d);
+      // In a dungeon, rooms nobody has seen stay off the chart until the map turns up.
+      else if (chart.map) g.rect(mx + rx * cw, my + ry * ch, cw - 1, ch - 1, 0x02);
+      else if (!w.map.dungeon) g.rect(mx + rx * cw + (cw >> 1) - 1, my + ry * ch + (ch >> 1) - 1, 2, 2, 0x2d);
+      if (chart.compass && id === w.map.goal && w.engine.frame % 40 < 26) g.rect(mx + rx * cw + (cw >> 1) - 2, my + ry * ch + (ch >> 1) - 2, 3, 3, 0x16);
     }));
     g.sprite('miniCoin', 'gold', 80, 13); g.text(String(s.coins).padStart(2, '0'), 92, 13);
-    g.sprite('miniKey', 'gold', 80, 29); g.text(String(s.keys).padStart(2, '0'), 92, 29);
+    g.sprite('miniKey', 'gold', 80, 29); g.text(w.best('masterkey') ? 'A' : String(keysHeld(s)).padStart(2, '0'), 92, 29);
     const slotBox = (x, label, id, pal) => {
       g.rect(x, 9, 22, 32, 0x12); g.rect(x + 1, 10, 20, 30, 0x0f);
       g.rect(x + 6, 6, 10, 8, 0x0f); g.text(label, x + 8, 6);
       const d = id && game.items[id];
       if (d) g.sprite(d.sprite, pal || d.pal, x + 3, 16);
-      if (d?.kind === 'bomb') g.text(String(s.items[id] || 0), x + 13, 31);
+      const n = d?.ammo && game.items[d.ammo].kind !== 'coins' ? s.items[d.ammo] || 0 : d?.counted ? s.items[id] || 0 : null;
+      if (n !== null) g.text(String(n), x + (n > 9 ? 5 : 13), 31);
     };
     slotBox(120, 'B', s.equipped);
-    slotBox(148, 'A', s.items[game.hero.weapon] ? game.hero.weapon : null);
+    const jinxed = (w.player.jinx || s.jinxed) && w.engine.frame % 16 < 8;
+    slotBox(148, 'A', jinxed ? null : w.best('sword')?.id);
     g.text('HEALTH', 184, 8, 0x16);
     for (let i = 0; i < s.maxHp / 2; i++) {
       const v = s.hp - i * 2;
-      g.sprite(v >= 2 ? 'heartFull' : v === 1 ? 'heartHalf' : 'heartEmpty', 'heart', 184 + (i % 8) * 8, 21 + Math.floor(i / 8) * 9);
+      g.sprite(v >= 2 ? 'heartFull' : v > 0 ? 'heartHalf' : 'heartEmpty', 'heart', 184 + (i % 8) * 8, 21 + Math.floor(i / 8) * 9);
     }
   };
 
@@ -103,23 +98,24 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     },
     draw(g, e) {
       g.window(8, 52, 240, 180);
-      g.text(w.map.label, 24, 66, 0x28);
+      g.text(w.map.label, 24, 62, 0x28);
       const own = Object.keys(w.state.items).map((id) => game.items[id]).filter(Boolean);
       const tools = own.filter((d) => d.equip), rest = own.filter((d) => !d.equip);
-      g.text('B button', 24, 88, 0x21);
-      if (!tools.length) g.text('Nothing yet', 24, 106, 0x00);
-      tools.slice(0, 8).forEach((d, i) => {
-        const x = 24 + i * 26;
-        if (d.id === w.state.equipped) { if (e.frame % 24 < 18) { g.rect(x - 3, 101, 22, 22, 0x16); g.rect(x - 2, 102, 20, 20, 0x0f); } }
-        g.sprite(d.sprite, d.pal, x, 104);
+      const spot = (i, y) => [24 + (i % 9) * 23, y + Math.floor(i / 9) * 21];
+      g.text('B button', 24, 78, 0x21);
+      if (!tools.length) g.text('Nothing yet', 24, 94, 0x00);
+      tools.slice(0, 18).forEach((d, i) => {
+        const [x, y] = spot(i, 92);
+        if (d.id === w.state.equipped && e.frame % 24 < 18) { g.rect(x - 3, y - 2, 22, 20, 0x16); g.rect(x - 2, y - 1, 20, 18, 0x0f); }
+        g.sprite(d.sprite, d.pal, x, y);
       });
       const cur = game.items[w.state.equipped];
-      if (cur) g.text(`${cur.label}${w.state.items[cur.id] > 1 ? ' x' + w.state.items[cur.id] : ''}`, 24, 128);
-      g.text('Belongings', 24, 148, 0x21);
+      if (cur) g.text(`${cur.label}${w.state.items[cur.id] > 1 ? ' x' + w.state.items[cur.id] : ''}`, 24, 134);
+      g.text('Belongings', 24, 150, 0x21);
       if (!rest.length) g.text('Nothing yet', 24, 166, 0x00);
-      rest.slice(0, 8).forEach((d, i) => g.sprite(d.sprite, d.pal, 24 + i * 26, 162));
-      g.text(this.note || (tools.length > 1 ? '< > choose' : ''), 24, 190, this.note ? 0x2a : 0x10);
-      g.text('A save     START return', 24, 208, 0x10);
+      rest.slice(0, 18).forEach((d, i) => g.sprite(d.sprite, d.pal, ...spot(i, 162)));
+      g.text(this.note || (tools.length > 1 ? '< > choose' : ''), 24, 206, this.note ? 0x2a : 0x10);
+      g.text('A save     START return', 24, 218, 0x10);
     },
   });
 
