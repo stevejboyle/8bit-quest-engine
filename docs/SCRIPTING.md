@@ -90,6 +90,24 @@ Tiles in the demo art (add your own with `tile`, see Art):
 | `T` tree, `^` cliff, `C` cave mouth | `b` bed, `B` shelf, `p` pot, `m` doormat | `P` pillar, `o` dark water |
 | `~` water, `=` bridge | `%` black, solid | `d` dock, for the raft (in `arsenal.quest`) |
 
+### Reusing a layout
+
+Rooms that share a shape don't need drawing twice. Draw it once as a `layout`, with every door open, and let rooms copy it:
+
+```
+layout cross
+  XXXiXXX--XXXiXXX
+  X--------------X
+  // ...ten more rows
+
+room hall like=cross doors=left,down         // closes the other sides
+  put 4 3 "P"                                // X Y, optional WIDTH HEIGHT, then the tile
+  put 6 5 4 2 "o"
+  chest 7 3 smallkey
+```
+
+`like=` can also name another room, and copies only its art. Closed doors are filled with the tile in the top left corner, or use `wall=X`. `doors=none` closes them all. `flip=across`, `flip=down` or `flip=both` turns the layout around first.
+
 ### Dungeons
 
 ```
@@ -97,7 +115,11 @@ map crypt "The Crypt" music=hollow dungeon goal=throne
   row hall throne
 ```
 
-On a `dungeon` map, small keys only fit that dungeon's locks, and rooms stay off the chart until the hero visits them or finds the dungeon map. `goal=` is the room the compass points to. If one dungeon spans several maps, give each the same name: `dungeon=crypt`.
+On a `dungeon` map, small keys only fit that dungeon's locks, and rooms stay off the chart until the hero visits them or finds the dungeon map. `goal=` is the room the compass points to. If one dungeon spans several maps, such as floors or a cellar, give each the same name: `dungeon=crypt`. They then share keys, charts and the place the hero comes back to. On the pause screen, up or down opens the map page, and left and right change floors. Known ways out join the rooms, locked ones in gold, and a black square marks stairs or a door. Weak walls and false walls stay off it until they're opened.
+
+**Beaten enemies** stay down until the hero has been through eight other rooms, falls, or loads a save. Add `remembers=20` to a map to change that, `remembers=all` to keep them down for as long as the hero lasts, or `remembers=0` to bring them back every time.
+
+**After falling**, the hero wakes where they came into the map or dungeon, or at the last `checkpoint`.
 
 ### Dark rooms and mazes
 
@@ -117,18 +139,18 @@ In a maze, going `exit=` always leads out. The last turn and the exit both need 
 | `sign 9 5 "Text"` | A sign |
 | `chest 5 6 bombs 6` | A chest holding an item, with an optional count. Lines underneath run after it opens |
 | `treasure 7 5 vessel` | An item standing in the open, taken once |
-| `enemy slime 5 4` | An enemy. They return when you do. `carries=smallkey` makes it hold an item and drop it when beaten |
+| `enemy slime 5 4` | An enemy. Beaten ones stay down for a while (see Dungeons). `carries=smallkey` makes it hold an item and drop it when beaten |
 | `lock 7 0 wide "Text"` | A locked door that takes a small key. `needs=gatekey` asks for a certain item instead |
 | `shutter 7 11 wide opens=clear` | Bars that drop behind the hero and lift on an event |
-| `crack 10 3` | A weak wall that only a bomb opens |
-| `block 5 5` | A block to push. `heavy` needs the Power Glove |
+| `crack 10 3` | A weak wall that only a bomb opens. On the edge of a room, put one in each room and opening either opens both. A `lock` works the same way |
+| `block 5 5` | A block to push. `heavy` needs the Power Glove, and `after=clear` won't move until that event |
 | `switch 8 3` | Fires the `switch` event when a block rests on it |
 | `stairs 12 9 -> cellar 7 9 up` | A stairway. Unlike a warp it can be hidden: add `appears=found` |
 | `bush 6 3` | A bush that fire burns away |
 | `falsewall 4 8 tile=X` | Looks like that tile, but the hero can walk through |
 | `oneway 4 2 left` | A gate that only lets the hero through in that direction |
 | `statue 7 2` | A statue. `shoots=130 shot=fireball` makes it fire, and `wakes=knight` makes it come alive when touched |
-| `sale 4 5 bait 5` | An item for sale: X Y ITEM PRICE, then an optional count. `once` sells it one time only |
+| `sale 4 5 bait 5` | An item for sale: X Y ITEM PRICE, then an optional count. `once` sells it one time only. Nobody is charged for something they can't carry or already have |
 
 Any of these can also take:
 
@@ -189,7 +211,7 @@ ask "Buy a tonic?"
 | `run NAME` | Runs a scene |
 | `stop` | Ends this script here |
 
-Conditions can use `has ITEM`, `count ITEM`, `coins`, `keys`, `health` and `max_health` (both in half hearts), `random 6`, your own names, `and`, `or`, `not`, `== != < > <= >=`, `+ - * / %` and brackets. Division rounds down. Anything never set is 0.
+Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `coins`, `keys`, `health` and `max_health` (both in half hearts), `random 6`, your own names, `and`, `or`, `not`, `== != < > <= >=`, `+ - * / %` and brackets. Division rounds down. Anything never set is 0.
 
 **Things and health**
 
@@ -212,12 +234,18 @@ Conditions can use `has ITEM`, `count ITEM`, `coins`, `keys`, `health` and `max_
 | `walk elder left 3` | Walks someone that many tiles. Use `hero` for the hero |
 | `face elder up` | Turns someone |
 | `remove elder` | Takes something out of the room for good |
+| `change 3 4 "."` | Changes a tile for good: X Y, optional WIDTH HEIGHT, then the new tile |
+| `change "o" "-"` | Changes every tile of one kind, such as draining a pool |
+| `change back` | Puts the room's tiles back as they were drawn |
+| `checkpoint` | The hero comes back here after falling, until they enter another map or dungeon |
 | `spawn slime 5 4` | Brings an enemy into the room |
 | `light` and `darken` | Lights a dark room, or puts it out |
 | `signal prize` | Fires your own event in this room |
 | `warp ROOM X Y up` | Moves the hero. The script ends there |
 | `save` | Saves the game |
 | `finish "Words" "More words"` | Ends the game and shows the closing screen |
+
+Add `in ROOM` to the end of any `change` to do it somewhere else, such as `change 7 11 2 1 "=" in lake`. If the ground turns solid under the hero, they step to the nearest open spot.
 
 A scene is a script with a name, for reuse:
 

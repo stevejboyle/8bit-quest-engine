@@ -17,7 +17,7 @@ npm install
 npm run build      # writes dist/game.html
 ```
 
-Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses and saves. Gamepads and touch screens work too.
+Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses, and there you can pick an item, see the map and save. Gamepads and touch screens work too.
 
 ## Make your own
 

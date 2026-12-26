@@ -1,7 +1,7 @@
 // Turns .quest files into the game data the engine runs, and checks everything on the way.
 // Errors stop the game from loading. Warnings are likely mistakes that still run.
 import { parseTree, parseExpr, QuestError } from './parse.js';
-import { compileBlock } from './commands.js';
+import { compileBlock, tilePatch } from './commands.js';
 import { color } from '../engine/gfx.js';
 import { hasGlyph } from '../engine/font.js';
 import { parseChannel, noteFreq } from '../engine/audio.js';
@@ -10,7 +10,7 @@ import { DIRS } from '../engine/input.js';
 import { tools } from '../engine/tools.js';
 
 const COLS = 16, ROWS = 12;
-const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'room', 'scene'];
+const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'layout', 'room', 'scene'];
 const CHANNELS = ['lead', 'harmony', 'bass', 'drums'];
 // How each kind of item works. Those in `tools` go on the B button. The rest work by being owned or picked up.
 const ITEM_USES = ['coins', 'key', 'heart', 'heal', 'freeze', 'map', 'compass', 'sword', 'shield', 'armor', 'raft', 'ladder', 'glove', 'masterkey', ...Object.keys(tools), 'keepsake'];
@@ -78,7 +78,8 @@ export function compile(files) {
   if (!gameNode) throw new QuestError('There is no "game" block. Add one, such as: game "My Quest"');
 
   const game = { title: '', sprites: {}, palettes: {}, tiles: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {} };
-  const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [];
+  const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [], changed = new Set();
+  let here = null; // the room being read
 
   const ctx = {
     guess,
@@ -87,6 +88,8 @@ export function compile(files) {
       return kind === 'item' ? game.items[id] : undefined;
     },
     item: (id) => game.items[id],
+    needTile(ch, n) { if (!Object.hasOwn(game.tiles, ch)) fail(n, `There is no tile "${ch}".`); },
+    changes(room) { changed.add(room || here); },
     needId(id, n) { wantIds.push([id, n]); },
     readsVar(v, n) { if (!reads.has(v)) reads.set(v, n); },
     writesVar(v) { writes.add(v); },
@@ -112,7 +115,7 @@ export function compile(files) {
     let toks = n.tokens.slice(skip), when = null;
     const i = toks.findIndex((t) => t.word === 'when');
     if (i >= 0) {
-      const uses = { items: [], vars: [] };
+      const uses = { items: [], vars: [], max: (id) => game.items[id].max };
       when = parseExpr(toks.slice(i + 1), n.at, uses);
       uses.items.forEach((id) => ctx.need('item', id, n));
       uses.vars.forEach((v) => ctx.readsVar(v, n));
@@ -136,6 +139,7 @@ export function compile(files) {
     return { x, y };
   };
   const pal = (id, n) => { ctx.need('palette', id, n); return id; };
+  const direction = (v, c) => { if (!(v in DIRS)) fail(c, `"${v}" should be up, down, left or right.`); return v; };
   const spr = (id, n) => { ctx.need('sprite', id, n); return id; };
 
   // ---- art and sound ----
@@ -309,12 +313,57 @@ export function compile(files) {
 
   for (const [id, n] of nodes.scene) game.scenes[id] = compileBlock(n.children, ctx);
 
+  // ---- room layouts ----
+  // A room draws its own art, or takes it from a layout or another room with like=NAME.
+  const SIDES = { up: (i) => [i, 0], down: (i) => [i, ROWS - 1], left: (i) => [0, i], right: (i) => [COLS - 1, i] };
+  const arts = new Map();
+  function checkArt(c) {
+    if (c.rows.length !== ROWS) fail(c, `A room has ${ROWS} rows, and this one has ${c.rows.length}.`);
+    c.rows.forEach((r, i) => {
+      if (r.length !== COLS) fail(c, `Row ${i} of this room is ${r.length} wide. It should be ${COLS}.`);
+      for (const ch of r) if (!game.tiles[ch]) fail(c, `Row ${i} uses "${ch}", but there is no tile for it.`);
+    });
+    return c.rows;
+  }
+  for (const [id, n] of nodes.layout) { if (nodes.room.has(id)) fail(n, `There is already a room called "${id}", so call this layout something else.`); checkArt(n); }
+  const ROOM_OPTS = { opts: ['maze', 'exit', 'like', 'doors', 'wall', 'flip'], flags: ['dark'], skip: 2 };
+  function artOf(id, from) {
+    if (nodes.layout.has(id)) return nodes.layout.get(id).rows;
+    if (arts.has(id)) { if (!arts.get(id)) fail(from, 'These rooms copy each other in a circle, so none of them has any art.'); return arts.get(id); }
+    arts.set(id, null);
+    const n = nodes.room.get(id), { opt } = line(n, ROOM_OPTS), own = n.children.find((c) => c.tokens[0]?.word === 'art');
+    if (opt.like && own) fail(own, 'This room already takes its art from like=, so it can\'t have art of its own.');
+    if (!opt.like && !own) fail(n, 'This room has no art. Draw some, or copy a layout with like=NAME.');
+    if (opt.like && !nodes.layout.has(opt.like) && !nodes.room.has(opt.like)) fail(n, `There is no layout or room called "${opt.like}".${guess(opt.like, [...nodes.layout.keys(), ...nodes.room.keys()])}`);
+    let rows = (own ? checkArt(own) : artOf(opt.like, n)).map((r) => [...r]);
+    if (opt.flip) {
+      if (!['across', 'down', 'both'].includes(opt.flip)) fail(n, 'flip= can be across, down or both.');
+      if (opt.flip !== 'down') rows = rows.map((r) => r.reverse());
+      if (opt.flip !== 'across') rows.reverse();
+    }
+    if (opt.wall) ctx.needTile(opt.wall, n);
+    if (opt.doors) {
+      const keep = opt.doors === 'none' ? [] : opt.doors.split(',').map((d) => direction(d, n)), wall = opt.wall || rows[0][0];
+      if (!game.tiles[wall].solid) fail(n, 'Say what to close the other sides with, using a solid tile: wall=X');
+      for (const [side, cell] of Object.entries(SIDES)) {
+        const open = [...Array(side === 'up' || side === 'down' ? COLS : ROWS).keys()].map(cell).filter(([x, y]) => !game.tiles[rows[y][x]].solid);
+        if (keep.includes(side)) { if (!open.length) fail(n, `This layout has no way out going ${side}.`); } else for (const [x, y] of open) rows[y][x] = wall;
+      }
+    }
+    for (const c of n.children) if (c.tokens[0]?.word === 'put') {
+      const next = tilePatch(c.tokens.slice(1), c, ctx, 'put X Y "P"  or  put X Y WIDTH HEIGHT "P"');
+      rows = rows.map((r, y) => r.map((ch, x) => next(ch, x, y) || ch));
+    }
+    arts.set(id, rows.map((r) => r.join('')));
+    return arts.get(id);
+  }
+
   // ---- rooms ----
   const ACTOR_OPTS = ['id', 'appears', 'sprite', 'palette'];
-  const direction = (v, c) => { if (!(v in DIRS)) fail(c, `"${v}" should be up, down, left or right.`); return v; };
   for (const [id, n] of nodes.room) {
-    const head = line(n, { opts: ['maze', 'exit'], flags: ['dark'], skip: 2 });
-    const room = { id, art: null, actors: [], warps: [], events: [], dark: !!head.opt.dark };
+    const head = line(n, ROOM_OPTS);
+    here = id;
+    const room = { id, art: artOf(id, n), actors: [], warps: [], events: [], dark: !!head.opt.dark };
     if (head.opt.maze) { room.maze = head.opt.maze.split(',').map((d) => direction(d, n)); room.exit = head.opt.exit && direction(head.opt.exit, n); }
     game.rooms[id] = room;
     const add = (c, spec, l) => {
@@ -338,17 +387,10 @@ export function compile(files) {
       if (c.children.length) fail(c.children[0], `Nothing can go under a ${type}.`);
       if (l.opt.needs) ctx.need('item', l.opt.needs, c);
       if (type === 'shutter' && !l.opt.opens) fail(c, 'A shutter needs opens=clear, opens=switch or opens=SIGNAL.');
-      add(c, { type, ...xy(l, c), ...(l.opt.wide && { wide: true }), ...(l.opt.needs && { needs: l.opt.needs }), ...(l.opt.opens && { opens: l.opt.opens }), ...(l.opt.heavy && { heavy: true }), ...(l.texts[0] && { text: l.texts[0] }) }, l);
+      add(c, { type, ...xy(l, c), ...(l.opt.wide && { wide: true }), ...(l.opt.needs && { needs: l.opt.needs }), ...(l.opt.opens && { opens: l.opt.opens }), ...(l.opt.heavy && { heavy: true }), ...(l.opt.after && { after: l.opt.after }), ...(l.texts[0] && { text: l.texts[0] }) }, l);
     };
     children(n, {
-      art: (c) => {
-        room.art = c.rows; room.artNode = c;
-        if (c.rows.length !== ROWS) fail(c, `A room has ${ROWS} rows, and this one has ${c.rows.length}.`);
-        c.rows.forEach((r, i) => {
-          if (r.length !== COLS) fail(c, `Row ${i} of this room is ${r.length} wide. It should be ${COLS}.`);
-          for (const ch of r) if (!game.tiles[ch]) fail(c, `Row ${i} uses "${ch}", but there is no tile for it.`);
-        });
-      },
+      art: () => {}, put: () => {}, // artOf has read these
       warp: (c) => {
         const cut = c.tokens.findIndex((t) => t.word === '->');
         if (cut < 0) fail(c, 'Write it as: warp X Y -> ROOM X Y up');
@@ -408,7 +450,7 @@ export function compile(files) {
       treasure: (c) => withThen(c, 'treasure'),
       lock: simple('lock', ['needs', 'fires'], ['wide']),
       shutter: simple('shutter', ['opens'], ['wide']),
-      crack: simple('crack', ['fires']), block: simple('block', ['fires'], ['heavy']), switch: simple('switch'),
+      crack: simple('crack', ['fires']), block: simple('block', ['fires', 'after'], ['heavy']), switch: simple('switch'),
       on: (c) => {
         const l = line(c, { flags: ['once'] }), [ev, ...rest] = l.words;
         if (!ev) fail(c, 'Say when it happens: on enter, on clear, on switch, on step X Y, or on SIGNAL.');
@@ -417,15 +459,19 @@ export function compile(files) {
         room.events.push(e);
       },
     });
-    if (!room.art) fail(n, 'This room has no art.');
+    const waits = room.actors.find((a) => [a.appears, a.opens, a.after].includes('clear'))?.node || n.children.find((c) => c.tokens[0]?.word === 'on' && c.tokens[1]?.word === 'clear');
+    const beatable = room.actors.some((a) => a.wakes || (a.type.startsWith('enemy:') && !game.enemies[a.type.slice(6)].invincible && !behaviors[game.enemies[a.type.slice(6)].behavior].invincible));
+    const scripted = (nodes) => nodes.some((c) => ['spawn', 'run', 'signal'].includes(c.tokens[0]?.word) || scripted(c.children));
+    if (waits && !beatable && !scripted(n.children)) warn(waits, 'This waits for the room to be cleared, but there is nothing here to beat.');
+    here = null;
   }
 
   // ---- maps ----
   game.spots = {};
   for (const [id, n] of nodes.map) {
-    const l = line(n, { opts: ['music', 'dungeon', 'goal'], flags: ['dungeon'], skip: 2 });
+    const l = line(n, { opts: ['music', 'dungeon', 'goal', 'remembers'], flags: ['dungeon'], skip: 2 });
     if (l.opt.music) ctx.need('song', l.opt.music, n);
-    const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {}, dungeon: l.opt.dungeon === true ? id : l.opt.dungeon || '', goal: l.opt.goal };
+    const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {}, dungeon: l.opt.dungeon === true ? id : l.opt.dungeon || '', goal: l.opt.goal, remembers: l.opt.remembers === 'all' ? Infinity : num(l.opt.remembers ?? '8', n, 'remembers') };
     if (map.goal) ctx.need('room', map.goal, n);
     children(n, {
       row: (c) => {
@@ -469,23 +515,23 @@ export function compile(files) {
   const solid = (room, x, y) => game.tiles[game.rooms[room].art[y][x]].solid;
   for (const [p, n] of places) {
     if (!game.spots[p.room]) fail(n, `The room "${p.room}" isn't placed in any map.`);
-    if (solid(p.room, p.x, p.y)) fail(n, `${p.room} ${p.x} ${p.y} is inside a solid tile.`);
+    if (solid(p.room, p.x, p.y) && !changed.has(p.room)) fail(n, `${p.room} ${p.x} ${p.y} is inside a solid tile.`);
   }
   for (const [id, n] of wantIds) if (!ids.has(id)) fail(n, `Nothing has id=${id}.${guess(id, ids)}`);
   for (const [v, n] of reads) if (!writes.has(v)) warn(n, `"${v}" is checked but never set.${guess(v, writes)}`);
   for (const [id, room] of Object.entries(game.rooms)) {
     if (!game.spots[id]) warn(nodes.room.get(id), `The room "${id}" isn't placed in any map.`);
     for (const a of room.actors) {
-      if (!a.type.startsWith('enemy:') && solid(id, a.x, a.y)) warn(a.node, 'This stands inside a solid tile.');
+      if (changed.has(id)) { /* the ground may open up later */ } else if (!a.type.startsWith('enemy:') && solid(id, a.x, a.y)) warn(a.node, 'This stands inside a solid tile.');
       else if (a.type.startsWith('enemy:') && solid(id, a.x, a.y) && !['fly', 'surface', 'lurk', 'tumble', 'spin', 'burrow', 'teleport'].includes(game.enemies[a.type.slice(6)].behavior)) warn(a.node, 'This enemy starts inside a solid tile.');
       delete a.node;
     }
-    for (const w of room.warps) if (solid(id, w.x, w.y)) warn(w.node, 'This warp is on a solid tile, so nobody can step on it.');
+    for (const w of room.warps) if (!changed.has(id) && solid(id, w.x, w.y)) warn(w.node, 'This warp is on a solid tile, so nobody can step on it.');
   }
   for (const map of Object.values(game.maps)) map.rooms.forEach((row, ry) => row.forEach((id, rx) => {
     if (!id) return;
     const right = row[rx + 1], below = map.rooms[ry + 1]?.[rx];
-    const bad = (other, list) => list.length && warn(nodes.room.get(id), `The edge between "${id}" and "${other}" doesn't line up at ${list.join(', ')}.`);
+    const bad = (other, list) => list.length && !changed.has(id) && !changed.has(other) && warn(nodes.room.get(id), `The edge between "${id}" and "${other}" doesn't line up at ${list.join(', ')}.`);
     if (game.rooms[id].maze) {
       const last = game.rooms[id].maze.at(-1), go = (d) => map.rooms[ry + DIRS[d][1]]?.[rx + DIRS[d][0]];
       for (const d of [last, game.rooms[id].exit]) if (d && !go(d)) fail(nodes.room.get(id), `This maze lets the hero out going ${d}, but there is no room that way.`);
@@ -496,7 +542,6 @@ export function compile(files) {
     if (below && !loops(below)) bad(below, [...Array(COLS).keys()].filter((x) => solid(id, x, 11) !== solid(below, x, 0)).map((x) => `column ${x}`));
   }));
 
-  game.roomId = (room) => room.id;
   // Enemy types are registered with the engine only once everything has checked out.
   game.install = () => { for (const [id, def] of Object.entries(game.enemies)) enemyFromScript(`enemy:${id}`, def); };
   return { game, warnings };

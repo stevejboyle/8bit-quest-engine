@@ -1,13 +1,14 @@
 // Everything that gets saved lives in one plain object, so saving is just JSON.
 export const SAVE_VERSION = 1;
 
-// `at` is where the player is, `checkpoint` is where they come back after falling.
+// `at` is where the player is, `checkpoint` is where they come back after falling, and `entrance` is where they came into this map or dungeon.
+// `terrain` holds the tiles that scripts have changed, by room.
 // hp counts half hearts.
 export function newState(start) {
   return {
-    version: SAVE_VERSION, at: { ...start }, checkpoint: { ...start },
+    version: SAVE_VERSION, at: { ...start }, checkpoint: { ...start }, entrance: { ...start },
     hp: 6, maxHp: 6, coins: 0, items: {}, equipped: null, flags: {}, vars: {}, seen: {}, frames: 0,
-    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false,
+    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false, terrain: {},
   };
 }
 
@@ -16,6 +17,7 @@ export function upgrade(saved) {
   const s = { ...newState(saved.at), ...saved };
   if (saved.keys) s.keyring = { '': saved.keys, ...s.keyring };
   delete s.keys;
+  if (!saved.entrance) s.entrance = { ...s.checkpoint };
   return s;
 }
 
@@ -32,6 +34,18 @@ export function heal(state, n) {
 export function addItem(state, id, n = 1) {
   state.items[id] = (state.items[id] || 0) + n;
   if (state.items[id] <= 0) delete state.items[id];
+}
+
+// Kinds of item there is no use in owning twice.
+const ONE_IS_ENOUGH = ['sword', 'shield', 'armor', 'raft', 'ladder', 'glove', 'masterkey', 'boomerang', 'bow', 'wand', 'candle', 'flute'];
+// Why the hero can't use another of this item, or '' if they can.
+export function noRoomFor(s, def) {
+  const owned = s.items[def.id] || 0, max = s.limits[def.id] || def.max;
+  if (def.kind === 'heal') return s.hp >= s.maxHp ? 'You feel fine already.' : '';
+  if (def.kind === 'coins') return max && s.coins >= max ? 'You can\'t carry any more.' : '';
+  if (def.kind === 'map' || def.kind === 'compass') return s.charts[s.dungeon]?.[def.kind] ? 'You already have that.' : '';
+  if (ONE_IS_ENOUGH.includes(def.kind)) return owned ? 'You already have that.' : '';
+  return max && owned >= max ? 'You can\'t carry any more.' : '';
 }
 
 export class SaveSlot {

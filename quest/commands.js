@@ -36,7 +36,7 @@ export function compileBlock(nodes, ctx) {
 
 function needBody(n) { if (!n.children.length) fail(n, 'Put something indented under this line.'); return n.children; }
 function expr(toks, n, ctx) {
-  const uses = { items: [], vars: [] };
+  const uses = { items: [], vars: [], max: (id) => ctx.item(id).max };
   const f = parseExpr(toks, n.at, uses);
   uses.items.forEach((id) => ctx.need('item', id, n));
   uses.vars.forEach((v) => ctx.readsVar(v, n));
@@ -49,6 +49,19 @@ const words = (args, n, min, max, form) => {
 };
 const number = (v, n) => { if (!/^\d+(\.\d+)?$/.test(v)) fail(n, `"${v}" should be a number.`); return +v; };
 const direction = (v, n) => { if (!(v in DIRS)) fail(n, `"${v}" should be up, down, left or right.`); return v; };
+
+// Reads which tiles to change: `X Y "."`, `X Y WIDTH HEIGHT "."`, or `"~" "."` to swap every one of a kind.
+// Returns a function of (tile, x, y) that gives the new tile, or nothing to leave it.
+export function tilePatch(args, n, ctx, form) {
+  const strs = args.filter((a) => a.str !== undefined).map((a) => a.str), nums = args.filter((a) => a.str === undefined).map((a) => a.word);
+  if (args.at(-1)?.str === undefined || strs.length + (nums.length ? 0 : -1) !== 1 || ![0, 2, 4].includes(nums.length) || nums.includes(undefined)) fail(n, `Write it as: ${form}`);
+  strs.forEach((ch) => ctx.needTile(ch, n));
+  const to = strs.at(-1);
+  if (!nums.length) return (ch) => (ch === strs[0] ? to : null);
+  const [x, y, w = 1, h = 1] = nums.map((v) => number(v, n));
+  if (x + w > 16 || y + h > 12 || !w || !h) fail(n, 'That reaches outside the room. X goes from 0 to 15 and Y from 0 to 11.');
+  return (ch, cx, cy) => (cx >= x && cx < x + w && cy >= y && cy < y + h ? to : null);
+}
 
 // Fills {name} in text with a variable, or coins, keys and so on.
 function fill(text, n, ctx) {
@@ -156,6 +169,21 @@ export const commands = {
   // light: lights up a dark room until the hero leaves. darken puts it out again.
   light(n, ctx, args) { words(args, n, 0, 0, 'light'); return async (w) => { w.lit = true; }; },
   darken(n, ctx, args) { words(args, n, 0, 0, 'darken'); return async (w) => { w.lit = false; }; },
+  // change X Y "."  or  change X Y WIDTH HEIGHT "."  or  change "~" "."  or  change back, with an optional `in ROOM` at the end
+  change(n, ctx, args) {
+    let room = null;
+    const i = args.findIndex((a) => a.word === 'in');
+    if (i >= 0) {
+      if (i !== args.length - 2) fail(n, 'Put the room last: change "~" "s" in ROOM');
+      room = args[i + 1].word; ctx.need('room', room, n); args = args.slice(0, i);
+    }
+    ctx.changes(room);
+    if (args.length === 1 && args[0].word === 'back') return async (w) => w.change(room, null);
+    const next = tilePatch(args, n, ctx, 'change X Y "."  or  change X Y WIDTH HEIGHT "."  or  change "~" "."');
+    return async (w) => w.change(room, next);
+  },
+  // checkpoint: the hero comes back here after falling, until they enter another place
+  checkpoint(n, ctx, args) { words(args, n, 0, 0, 'checkpoint'); return async (w) => { w.markSpot(); w.state.checkpoint = { ...w.state.at }; }; },
   // raise ITEM N: lets the hero carry that many more
   raise(n, ctx, args) {
     const [id, c] = words(args, n, 2, 2, 'raise ITEM 4');

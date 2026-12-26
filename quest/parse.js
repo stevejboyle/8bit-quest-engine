@@ -8,7 +8,7 @@ export class QuestError extends Error {
   }
 }
 
-const RAW = new Set(['art', 'sprite']);  // blocks whose inner lines are pictures, not commands
+const RAW = new Set(['art', 'sprite', 'layout']);  // blocks whose inner lines are pictures, not commands
 
 // Splits a line into tokens: {word}, {str}, and {key, value} for key=value.
 export function tokens(text, at) {
@@ -78,6 +78,7 @@ export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
     if (/^-?\d+(\.\d+)?$/.test(w)) { const v = +w; return () => v; }
     if (w === 'has') { const id = name('has'); uses.items.push(id); return (s) => (s.items[id] ? 1 : 0); }
     if (w === 'count') { const id = name('count'); uses.items.push(id); return (s) => s.items[id] || 0; }
+    if (w === 'full') { const id = name('full'); uses.items.push(id); return (s) => { const max = s.limits[id] || uses.max?.(id); return max && (s.items[id] || 0) >= max ? 1 : 0; }; }
     if (w === 'random') { const v = atom(); return (s) => 1 + Math.floor(Math.random() * v(s)); }
     if (BUILTIN[w]) return BUILTIN[w];
     if (!/^[A-Za-z]\w*$/.test(w)) fail(`I don't understand "${w}" here.`);

@@ -18,6 +18,6 @@ export function darken(g, w) {
   circle(w.player.x + 8, w.player.y + 8, 26);
   for (const a of w.actors) if (a.glow) circle(a.x + a.ox + a.w / 2, a.y + a.oy + a.h / 2, a.glow + flicker * 2);
   // Torches set in the walls give a little light of their own.
-  w.room.art.forEach((row, y) => [...row].forEach((ch, x) => { if (w.game.tiles[ch].glow) circle(x * TILE + 8, y * TILE + 8, 22 + flicker * 2); }));
+  w.art.forEach((row, y) => [...row].forEach((ch, x) => { if (w.game.tiles[ch].glow) circle(x * TILE + 8, y * TILE + 8, 22 + flicker * 2); }));
   g.ctx.drawImage(mask, 0, 0);
 }

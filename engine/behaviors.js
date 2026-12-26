@@ -305,7 +305,7 @@ export const behaviors = {
     onHurt(w) {
       if (this.angry || this.hp > this.maxHp / 2) return;
       this.angry = true;
-      if (this.summons) for (const x of [2, 13]) w.spawn({ type: this.summons, x, y: 2 });
+      if (this.summons) for (const x of [2, 13]) w.spawn({ type: this.summons, x, y: 2, origin: this.origin });
     },
     draw(g) {
       if (this.z > 2) g.rect(this.x + 6, this.y + 22, 20, 3, 0x0f);

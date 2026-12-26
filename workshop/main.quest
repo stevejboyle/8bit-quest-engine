@@ -5,6 +5,7 @@ include "audio.quest"
 include "things.quest"
 include "arsenal.quest"
 include "yard.quest"
+include "annex.quest"
 
 game "The Workshop"
   subtitle "One of everything"
@@ -439,6 +440,8 @@ room hall
       option "Nothing"
         say "Mind your fingers."
   sign 11 3 "UP: foes, then bosses. LEFT: the dark. RIGHT: ladder, gates and false walls. DOWN: the yard."
+  sign 13 8 "Down these stairs is the annex: changing ground, copied rooms, and walls with two sides."
+  stairs 11 9 -> campsite 7 4 down
   warp 7 11 wide -> garden 7 3 down
 
 room crossing

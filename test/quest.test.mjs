@@ -7,6 +7,7 @@ import { commands, compileBlock } from '../quest/commands.js';
 import { behaviors } from '../engine/behaviors.js';
 import { reader } from '../scripts/files.mjs';
 import { readPack, writePack, titleOf, fileName } from '../quest/pack.js';
+import { newState, noRoomFor } from '../engine/state.js';
 import { wrap } from '../engine/ui.js';
 import { parseChannel } from '../engine/audio.js';
 
@@ -136,4 +137,36 @@ test('explains a package it cannot open', async () => {
   const lying = good.slice(), v = new DataView(lying.buffer), at = v.getUint32(lying.length - 6, true);
   v.setUint32(at + 24, 5, true);
   await assert.rejects(readPack(lying), /larger than it claims/);
+});
+
+const annex = (a, b) => compile(swapIn('annex.quest', a, b));
+test('rooms copy a layout, close doors, flip and add pieces', () => {
+  const { rooms } = compile(workshop).game;
+  assert.equal(rooms.drained.art[5], 'X--ooooooo------');
+  assert.equal(rooms.drained.art[0], 'XXXiXXXXXXXXiXXX');
+  assert.equal(rooms.drained.art[11], 'XXXXXXX--XXXXXXX');
+  assert.equal(rooms.sentry.art[3], 'X---P------P---X');
+  assert.equal(annex('room walleast like=cross doors=left,up', 'room walleast like=wallwest doors=left,up').game.rooms.walleast.art[5], '---------------X');
+});
+for (const [name, a, b, want] of [
+  ['a layout that does not exist', 'room walleast like=cross', 'room walleast like=cros', /no layout or room called "cros"\. Did you mean "cross"/],
+  ['rooms that copy each other', 'room walleast like=cross', 'room walleast like=walleast', /copy each other in a circle/],
+  ['a door the layout lacks', '  XXXXXXX--XXXXXXX', '  XXXXXXXXXXXXXXXX', /no way out going down/],
+  ['a change to a tile that does not exist', 'change "o" "-"', 'change "o" "?"', /There is no tile "\?"/],
+  ['a change outside the room', 'change 3 3 7 2 "-"', 'change 12 3 7 2 "-"', /outside the room/],
+]) test(`explains ${name}`, () => assert.throws(() => annex(a, b), want));
+
+test('warns about waiting for a clear that can never come', () => {
+  assert.match(annex('  enemy slime 5 5\n  enemy slime 10 6\n', '').warnings.join(), /nothing here to beat/);
+});
+
+test('knows when the hero can\'t carry more', () => {
+  const { items } = compile(workshop).game, s = newState({});
+  assert.equal(noRoomFor(s, items.bait), '');
+  s.items = { bait: 5, greatshield: 1, tonic: 3 };
+  assert.match(noRoomFor(s, items.bait), /can't carry/);
+  assert.match(noRoomFor(s, items.greatshield), /already have/);
+  assert.equal(noRoomFor(s, items.tonic), '');
+  s.limits.bait = 9;
+  assert.equal(noRoomFor(s, items.bait), '');
 });

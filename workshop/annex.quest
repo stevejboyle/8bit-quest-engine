@@ -1,0 +1,69 @@
+// The annex: rooms made from one layout, ground that changes, walls that open from both sides, and foes that stay down.
+
+map annex "The Annex" music=hollow dungeon=workshop
+  row drained campsite sentry
+  row guardroom wallwest walleast
+
+layout cross
+  XXXiXXX--XXXiXXX
+  X--------------X
+  X--------------X
+  X--------------X
+  X--------------X
+  ----------------
+  ----------------
+  X--------------X
+  X--------------X
+  X--------------X
+  X--------------X
+  XXXXXXX--XXXXXXX
+
+room campsite like=cross doors=left,right,down
+  sign 3 3 "Every room here copies one layout and closes the doors it doesn't need. Press START, then UP, to see how they join."
+  sign 12 3 "Stand on the plate to make camp. Fall anywhere in here, and this is where you wake up."
+  stairs 7 2 -> hall 11 8 down
+  switch 7 8
+  on step 7 8
+    checkpoint
+    sound secret
+    narrate "You will come back here if you fall."
+
+room drained like=cross doors=right,down
+  put 3 2 7 6 "o"
+  sign 12 3 "Push the block to drain the pool. It stays dry, even after you save. The Flute fills it again."
+  block 12 8 fires=drain
+  treasure 6 4 fairy appears=drain id=poolfairy
+  on drain
+    shake 40
+    sound push
+    change 3 2 7 1 "-"
+    wait 15
+    change 3 3 7 2 "-"
+    wait 15
+    change "o" "-"
+  on flute
+    change back
+    sound secret
+
+room guardroom like=cross doors=up,right
+  sign 3 3 "Beat these two, step out and come back. They stay down until you have been through eight other rooms."
+  enemy goblin 5 8
+  enemy asp 10 8 carries=smallkey
+
+room sentry like=cross doors=left,down flip=across
+  put 4 3 "P"
+  put 11 3 "P"
+  sign 3 8 "The block won't budge until the room is clear. It hides the way back up."
+  enemy slime 5 5
+  enemy slime 10 6
+  block 8 4 after=clear fires=opened
+  stairs 12 9 -> hall 11 8 down appears=opened
+
+room wallwest like=cross doors=left,up,right
+  sign 3 3 "Bomb the wall from this side, or from the other. Either way both halves open."
+  crack 15 5 palette=stone
+  crack 15 6 palette=stone
+
+room walleast like=cross doors=left,up
+  crack 0 5 palette=stone
+  crack 0 6 palette=stone

@@ -13,7 +13,7 @@ import { defineActor } from './registry.js';
 import { DIRS } from './input.js';
 import { overlap } from './world.js';
 import { OPPOSITE } from './player.js';
-import { keysHeld, addKeys } from './state.js';
+import { keysHeld, addKeys, noRoomFor } from './state.js';
 
 
 const still = (a, g, w) => g.sprite(a.sprite, w.map.recolor?.[a.pal] || a.pal, a.x, a.y, { flipX: a.flip });
@@ -151,6 +151,7 @@ defineActor('block', {
   solid: true, sprite: 'block', pal: 'stone',
   push(w, dir) {
     if (this.sliding || this.set) return;
+    if (this.after && !w.flag(`${w.roomKey}/${this.after}`)) return;
     if (this.heavy && !w.best('glove')) return;
     const [dx, dy] = DIRS[dir];
     if (w.blocked(this, this.x + dx * TILE, this.y + dy * TILE)) return;
@@ -272,7 +273,7 @@ defineActor('oneway', {
 defineActor('statue', {
   solid: true, sprite: 'statue', pal: 'stone',
   update(w) {
-    if (this.waking && --this.waking <= 0) { w.kill(this); w.hadEnemies = true; w.spawn({ type: this.wakes, px: this.x, py: this.y }); return; }
+    if (this.waking && --this.waking <= 0) { w.kill(this); w.hadEnemies = true; w.spawn({ type: this.wakes, px: this.x, py: this.y, origin: this.origin }); return; }
     if (this.shoots && (this.t + this.x * 3) % this.shoots === 0) w.shoot(this, this.shot, { at: 'hero' });
     if (this.wakes && !this.waking) {
       const b = w.box(this);
@@ -291,6 +292,8 @@ defineActor('sale', {
     if (this.asked) return;
     this.asked = true;
     if (w.state.coins < this.price) { w.sfx('deny'); return; }
+    const no = noRoomFor(w.state, w.game.items[this.item]);
+    if (no) { w.sfx('deny'); w.run(() => w.say(no)); return; }
     w.state.coins -= this.price;
     if (this.once) w.forget(this);
     w.run(() => w.give(this.item, this.count));
@@ -376,15 +379,15 @@ export function defineEnemy(name, type) {
       this.onDefeat?.(w);
       for (const l of this.crew || []) l.dead = true;
       if (this.body) this.body.lost = (this.body.lost || 0) + 1;
-      if (this.leaves) { const a = w.spawn({ type: this.leaves, px: this.x, py: this.y }); a.inv = 20; }
+      if (this.leaves) { const a = w.spawn({ type: this.leaves, px: this.x, py: this.y, origin: this.origin }); a.inv = 20; }
       if (this.leader) for (const a of w.actors) if (a !== this && !a.dead && a.type === this.type) { w.kill(a); w.spawn({ type: 'puff', px: a.x, py: a.y }); }
-      if (this.carries) w.spawn({ type: 'treasure', item: this.carries, px: this.x, py: this.y, id: this.id + '/carried', quiet: true });
+      if (this.carries && !w.flag(this.id + '/carried/gone')) w.spawn({ type: 'treasure', item: this.carries, px: this.x, py: this.y, id: this.id + '/carried', quiet: true });
       else w.drop(this.x, this.y, this.drops);
     },
     scatter(w) {
       const { type, count } = this.splits;
       for (let i = 0; i < count; i++) {
-        const a = w.spawn({ type, px: this.x, py: this.y });
+        const a = w.spawn({ type, px: this.x, py: this.y, origin: this.origin });
         a.inv = 20;
         w.move(a, i % 2 ? 7 : -7, 0);
       }
@@ -398,7 +401,7 @@ function growLimbs(body, w) {
   const { type, count, style } = body.limbs;
   body.crew = [];
   for (let i = 0; i < count; i++) {
-    const l = w.spawn({ type, px: body.x, py: body.y });
+    const l = w.spawn({ type, px: body.x, py: body.y, origin: body.origin });
     l.body = body; l.heavy = true; l.phase = i / count;
     l.think = function (w2) {
       const b = this.body, cx = b.x + b.ox + b.w / 2 - 8, cy = b.y + b.oy + b.h / 2 - 8, t = b.t / 60;

@@ -20,7 +20,8 @@ export class World {
     this.ui = new UI(engine);
     this.busy = false;     // true while a script is running, so nobody moves
     this.shake = 0;
-    this.shop = null;
+    this.fallen = {};      // beaten enemies, by room. They stay down for a while
+    this.trail = [];       // rooms visited, latest first
     this.player = new Player(this);
     this.load(state.at);
   }
@@ -31,13 +32,14 @@ export class World {
   load({ map, rx = 0, ry = 0, x, y, dir = 'down' }) {
     const def = this.game.maps[map];
     if (!def) throw new Error(`Unknown map "${map}"`);
-    // Entering another map sets the place to come back to. Loading a save keeps the one it holds.
-    const newMap = this.mapId && this.mapId !== map;
+    // Coming into another place sets where to come back to. The maps of one dungeon count as one place.
+    // Loading a save keeps the one it holds.
+    const newPlace = this.mapId && this.mapId !== map && !(def.dungeon && def.dungeon === this.state.dungeon);
     this.mapId = map; this.map = def;
     this.state.dungeon = def.dungeon || '';
     this.lastTile = null;
     this.player.place(x * TILE, y * TILE, dir);
-    if (newMap) this.state.checkpoint = { map, rx, ry, x, y, dir };
+    if (newPlace) { this.state.entrance = { map, rx, ry, x, y, dir }; this.state.checkpoint = { map, rx, ry, x, y, dir }; }
     this.enterRoom(rx, ry);
     this.engine.audio.play(def.music);
   }
@@ -45,23 +47,31 @@ export class World {
   roomAt(rx, ry) { const id = this.map.rooms[ry]?.[rx]; return id ? this.game.rooms[id] : null; }
 
   enterRoom(rx, ry) {
+    this.leaveRoom();
     this.rx = rx; this.ry = ry;
     this.room = this.roomAt(rx, ry);
     if (!this.room) throw new Error(`Map "${this.mapId}" has no room at ${rx},${ry}`);
     this.roomKey = `${this.mapId}/${rx},${ry}`;
     this.state.seen[this.roomKey] = true;
+    this.art = this.artOf(this.room);
+    const fallen = this.recall();
     const p = this.player;
     if (!p.sail) this.markSpot();
     this.actors = []; this.pending = []; this.queue = [];
     this.lit = !this.room.dark; this.used = {}; this.freeze = 0; this.maze = 0;
     const specs = this.room.actors || [];
-    const solved = this.flag(`${this.roomKey}/clear`) && specs.some((s) => s.appears === 'clear' || s.opens === 'clear');
+    const solved = this.flag(`${this.roomKey}/clear`) && specs.some((s) => s.appears === 'clear' || s.opens === 'clear' || s.after === 'clear');
+    this.born = [];
     specs.forEach((spec, i) => {
       const id = `${this.roomKey}/${spec.id || i}`;
       if (this.flag(id + '/gone')) return;
       if (spec.when && !spec.when(this.state)) return;
-      if (solved && actorTypes[spec.type]?.enemy) return;
-      const s = { ...spec, id, tag: spec.id };
+      if (fallen.has(id) || (solved && actorTypes[spec.type]?.enemy)) {
+        // Whatever it was carrying is still here if the hero left it behind.
+        if (spec.carries && !this.flag(id + '/carried/gone')) this.spawn({ type: 'treasure', item: spec.carries, x: spec.x, y: spec.y, id: id + '/carried', quiet: true });
+        return;
+      }
+      const s = { ...spec, id, tag: spec.id, origin: id };
       if (spec.appears && !this.flag(`${this.roomKey}/${spec.appears}`)) this.pending.push(s);
       else this.spawn(s);
     });
@@ -69,6 +79,47 @@ export class World {
     // Do not re-trigger a warp the player is already standing on.
     this.warpArmed = !this.warpUnderPlayer();
     this.trigger('enter');
+  }
+
+  // ---- enemies stay down for a while ----
+  // Notes which of this room's enemies are beaten. One that split, or left something behind, counts once all of it is.
+  leaveRoom() {
+    if (!this.room) return;
+    const up = new Set(this.actors.filter((a) => !a.dead && (a.id === a.origin || !a.invincible)).map((a) => a.origin));
+    const down = this.born.filter((id) => !up.has(id)), all = this.born.length === down.length;
+    // Leaving with something still to beat must never leave the room impossible to clear.
+    if (!(all && this.hadEnemies)) for (const id of down) (this.fallen[this.roomKey] ||= new Set()).add(id);
+    this.trail = [this.roomKey, ...this.trail.filter((k) => k !== this.roomKey)];
+  }
+  // The enemies still down in this room. They are back once the hero has been through enough other rooms.
+  recall() {
+    const since = this.trail.indexOf(this.roomKey);
+    if (since >= this.map.remembers) delete this.fallen[this.roomKey];
+    return this.fallen[this.roomKey] || new Set();
+  }
+
+  // ---- terrain that scripts change ----
+  artOf(room) {
+    const changed = this.state.terrain[room.id];
+    return changed ? room.art.map((row, y) => [...row].map((ch, x) => changed[`${x},${y}`] ?? ch).join('')) : room.art;
+  }
+  // Changes tiles for good. `next(ch, x, y)` gives the new tile, or nothing to leave it. Without `next`, puts everything back.
+  change(id, next) {
+    const room = id ? this.game.rooms[id] : this.room, t = this.state.terrain;
+    if (!next) delete t[room.id];
+    else this.artOf(room).forEach((row, y) => [...row].forEach((ch, x) => { const to = next(ch, x, y); if (to && to !== ch) (t[room.id] ||= {})[`${x},${y}`] = to; }));
+    if (room !== this.room) return;
+    this.art = this.artOf(room);
+    this.stepClear();
+  }
+  // If the ground under the hero turned solid, puts them on the nearest open tile.
+  stepClear() {
+    const p = this.player, stuck = (x, y) => { const b = this.box(p, x, y); return [[b.x, b.y], [b.x + b.w - 0.01, b.y], [b.x, b.y + b.h - 0.01], [b.x + b.w - 0.01, b.y + b.h - 0.01]].some(([a, c]) => this.tile(Math.floor(a / TILE), Math.floor(c / TILE))?.solid); };
+    if (!stuck(p.x, p.y)) return;
+    const spots = [];
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!this.tile(x, y).solid && !this.blocked(p, x * TILE, y * TILE)) spots.push([x * TILE, y * TILE]);
+    const near = spots.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
+    if (near) { [p.x, p.y] = near; p.stopAction(); }
   }
 
   // Where a saved game picks up again.
@@ -116,6 +167,7 @@ export class World {
     const a = { w: 16, h: 16, ox: 0, oy: 0, dir: 'down', t: 0, inv: 0, stun: 0, knock: null, z: 0, ...type, ...spec };
     a.x = spec.px ?? spec.x * TILE; a.y = spec.py ?? spec.y * TILE;
     a.maxHp = a.hp;
+    if (a.origin === a.id && a.id && (a.enemy || a.wakes)) this.born.push(a.id);
     a.init?.(this);
     this.actors.push(a);
     return a;
@@ -123,10 +175,29 @@ export class World {
 
   kill(a) { a.dead = true; }
   // Removes something for good, and passes on the event it was set to fire.
-  forget(a) { a.dead = true; this.setFlag(a.id + '/gone'); if (a.fires) this.emit(a.fires); }
+  forget(a) {
+    a.dead = true;
+    this.setFlag(a.id + '/gone');
+    if (a.type === 'crack' || a.type === 'lock') this.openFarSide(a);
+    if (a.fires) this.emit(a.fires);
+  }
+  // A door or weak wall on the edge of a room often has its other half in the next one. Opening either opens both.
+  openFarSide(a) {
+    const x = Math.round(a.x / TILE), y = Math.round(a.y / TILE);
+    const dx = x === 0 ? -1 : x === COLS - 1 ? 1 : 0, dy = y === 0 ? -1 : y === ROWS - 1 ? 1 : 0;
+    for (const [sx, sy] of [[dx, 0], [0, dy]]) {
+      const next = (sx || sy) && this.roomAt(this.rx + sx, this.ry + sy);
+      if (!next) continue;
+      const i = next.actors.findIndex((s) => s.type === a.type && s.x === (sx ? COLS - 1 - x : x) && s.y === (sy ? ROWS - 1 - y : y));
+      if (i < 0) continue;
+      const key = `${this.mapId}/${this.rx + sx},${this.ry + sy}`, spec = next.actors[i];
+      this.setFlag(`${key}/${spec.id || i}/gone`);
+      if (spec.fires) this.setFlag(`${key}/${spec.fires}`);
+    }
+  }
 
   // ---- tiles and collision ----
-  tile(tx, ty) { return this.game.tiles[this.room.art[ty]?.[tx]] || null; }
+  tile(tx, ty) { return this.game.tiles[this.art[ty]?.[tx]] || null; }
 
   box(a, x = a.x, y = a.y) { return { x: x + a.ox, y: y + a.oy, w: a.w, h: a.h }; }
 
@@ -342,7 +413,7 @@ export class World {
     if (this.busy) return;
     this.busy = true;
     this.sfx('fall');
-    await this.engine.transition(() => this.load(this.state.checkpoint));
+    await this.engine.transition(() => this.load(this.state.entrance));
     this.busy = false;
   }
 
@@ -355,10 +426,11 @@ export class World {
     await this.engine.transition(() => this.engine.push(this.game.gameOverScene(this)));
   }
 
-  // Comes back at the last map entrance with three hearts.
+  // Comes back at the checkpoint with three hearts, and so does everything the hero had beaten.
   revive() {
     this.state.hp = Math.min(6, this.state.maxHp);
     this.player.reset();
+    this.fallen = {}; this.room = null;
     this.load(this.state.checkpoint);
     this.busy = false;
   }
@@ -368,13 +440,13 @@ export class World {
   on(ctx) { const g = Object.create(this.engine.gfx); g.ctx = ctx; return g; }
 
   background(room, frame) {
-    const key = `room|${this.mapId}|${this.game.roomId(room)}|${frame}`;
+    const art = this.artOf(room), key = `room|${this.mapId}|${room.id}|${frame}|${art === room.art ? '' : art.join('')}`;
     const cache = this.engine.gfx.cache;
     if (!cache.has(key)) {
       const c = this.engine.gfx.make(RW, RH), g = this.on(c.getContext('2d'));
-      room.art.forEach((row, y) => [...row].forEach((ch, x) => {
+      art.forEach((row, y) => [...row].forEach((ch, x) => {
         const t = this.game.tiles[ch];
-        if (!t) throw new Error(`Room "${this.game.roomId(room)}" uses unknown tile "${ch}"`);
+        if (!t) throw new Error(`Room "${room.id}" uses unknown tile "${ch}"`);
         if (t.sprites) g.sprite(t.sprites[frame % t.sprites.length], this.map.recolor?.[t.pal] || t.pal, x * TILE, y * TILE);
       }));
       cache.set(key, c);

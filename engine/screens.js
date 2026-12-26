@@ -3,6 +3,7 @@ import { W, H } from './gfx.js';
 import { Menu, wrap } from './ui.js';
 import { World } from './world.js';
 import { newState, SaveSlot, keysHeld } from './state.js';
+import { floors, chartOf, drawChart } from './chart.js';
 
 function big(g, str, y, code, scale = 2) {
   g.ctx.save();
@@ -89,15 +90,31 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
 
   game.pauseScene = (w) => ({
     overlay: true,
-    note: '',
+    note: '', chart: null, floor: 0,
     update(e) {
-      if (e.input.tapped('right')) { game.nextItem(w, 1); w.sfx('move'); }
-      if (e.input.tapped('left')) { game.nextItem(w, -1); w.sfx('move'); }
+      if (e.input.tapped('up') || e.input.tapped('down')) {
+        const all = floors(w);
+        this.floor = Math.max(0, all.indexOf(w.map));
+        this.chart = this.chart ? null : chartOf(w, all[this.floor]);
+        this.many = all.length > 1;
+        w.sfx('move');
+      }
+      if (this.chart) {
+        const step = e.input.tapped('right') - e.input.tapped('left'), all = floors(w);
+        if (step && all.length > 1) { this.floor = (this.floor + step + all.length) % all.length; this.chart = chartOf(w, all[this.floor]); w.sfx('move'); }
+      } else if (e.input.tapped('right')) { game.nextItem(w, 1); w.sfx('move'); }
+      else if (e.input.tapped('left')) { game.nextItem(w, -1); w.sfx('move'); }
       if (e.input.pressed('a')) { const ok = game.save(w); this.note = ok ? 'Saved' : 'Could not save'; w.sfx(ok ? 'heal' : 'deny'); }
       if (e.input.pressed('start') || e.input.pressed('b')) { w.sfx('back'); e.remove(this); }
     },
     draw(g, e) {
       g.window(8, 52, 240, 180);
+      if (this.chart) {
+        drawChart(g, this.chart, w, e.frame);
+        g.text(this.note || (this.many ? '< > floors   UP items' : 'UP items'), 24, 206, this.note ? 0x2a : 0x10);
+        g.text('A save     START return', 24, 218, 0x10);
+        return;
+      }
       g.text(w.map.label, 24, 62, 0x28);
       const own = Object.keys(w.state.items).map((id) => game.items[id]).filter(Boolean);
       const tools = own.filter((d) => d.equip), rest = own.filter((d) => !d.equip);
@@ -114,7 +131,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
       g.text('Belongings', 24, 150, 0x21);
       if (!rest.length) g.text('Nothing yet', 24, 166, 0x00);
       rest.slice(0, 18).forEach((d, i) => g.sprite(d.sprite, d.pal, ...spot(i, 162)));
-      g.text(this.note || (tools.length > 1 ? '< > choose' : ''), 24, 206, this.note ? 0x2a : 0x10);
+      g.text(this.note || (tools.length > 1 ? '< > choose   UP map' : 'UP map'), 24, 206, this.note ? 0x2a : 0x10);
       g.text('A save     START return', 24, 218, 0x10);
     },
   });
@@ -153,7 +170,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
           e.transition(() => {
             if (!load) return void game.newGame();
             // A changed script may have moved things, so fall back to the start if the saved spot is gone.
-            try { game.play(saved); } catch { game.play({ ...saved, at: game.start(), checkpoint: game.start() }); }
+            try { game.play(saved); } catch { game.play({ ...saved, at: game.start(), checkpoint: game.start(), entrance: game.start() }); }
           });
         };
         e.push(new Menu(saved ? ['Continue', 'New game'] : ['Start'], { x: saved ? 76 : 88, y: 144, cancel: false }, go));
