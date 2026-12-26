@@ -19,7 +19,7 @@ export const tools = {
   },
   boomerang(w, d) {
     if (active(w, 'boomerang')) return false;
-    w.spawn({ type: 'boomerang', ...ahead(w), dmg: d.power, range: d.range || 48, sprite: d.sprite, pal: d.pal });
+    w.spawn({ type: 'boomerang', ...ahead(w), dmg: d.power, range: d.range || 48, sprite: d.sprite, pal: d.pal, runs: d.runs, item: d.id });
     w.sfx('sword');
   },
   bow(w, d) {
@@ -43,7 +43,7 @@ export const tools = {
   },
   flute(w, d) {
     w.run(async () => {
-      if (w.game.sfx.flute) w.sfx('flute');
+      if (d.sound || w.game.sfx.flute) w.sfx(d.sound || 'flute');
       await w.engine.wait(80);
       const heard = w.strike({ x: 0, y: 0, w: 256, h: 192 }, 'flute', 1, w.player.dir);
       const before = w.queue.length;
@@ -51,6 +51,12 @@ export const tools = {
       // With nothing here to answer the tune, it does whatever the item's `on use` says.
       if (!heard && w.queue.length === before && d.onUse) await d.onUse(w);
     });
+  },
+  // Lights a dark room without any fire. Anywhere else it does whatever the item's `on use` says.
+  lamp(w, d) {
+    if (w.lit) { if (d.onUse) w.run(() => d.onUse(w)); return; }
+    w.lit = true;
+    w.sfx(d.sound || 'secret');
   },
   bait(w, d) {
     if (active(w, 'bait')) return false;
@@ -109,12 +115,17 @@ defineActor('boomerang', {
       this.x += dx / far * 3.2; this.y += dy / far * 3.2;
     }
     const b = w.box(this);
-    for (const a of w.actors) if (a.type === 'pickup' && !a.dead && !this.load.includes(a) && overlap(b, w.box(a))) { this.load.push(a); this.back = true; }
+    for (const a of w.actors) if ((a.type === 'pickup' || (this.runs && a.type === 'treasure')) && !a.dead && !this.load.includes(a) && overlap(b, w.box(a))) { this.load.push(a); this.back = true; }
     for (const a of this.load) { a.x = this.x; a.y = this.y; a.t = 0; }
     if (w.strike(b, 'boomerang', this.dmg, this.dir, this.struck)) this.back = true;
     if (this.t % 8 === 0) w.sfx('move');
   },
-  draw(g) { g.sprite(this.sprite, this.pal, this.x, this.y, { turn: (this.t >> 2) % 4 }); },
+  draw(g, w) {
+    if (!this.runs) { g.sprite(this.sprite, this.pal, this.x, this.y, { turn: (this.t >> 2) % 4 }); return; }
+    // An animal keeps its feet down, and faces the way it is going.
+    const left = this.back ? w.player.x < this.x : this.dir === 'left';
+    g.sprite(this.sprite, this.pal, this.x, this.y - ((this.t >> 2) % 2) * 2, { flipX: left });
+  },
 });
 
 defineActor('fire', {

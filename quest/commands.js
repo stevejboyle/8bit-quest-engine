@@ -117,6 +117,12 @@ export const commands = {
     const count = c === undefined ? undefined : number(c, n);
     return async (w) => { if (quiet) w.collect(id, count); else await w.give(id, count); };
   },
+  // equip ITEM: puts it in the hero's hand, ready for the B button, if they have it
+  equip(n, ctx, args) {
+    const [id] = words(args, n, 1, 1, 'equip ITEM');
+    if (!ctx.need('item', id, n).equip) fail(n, `"${id}" isn't used with the B button.`);
+    return async (w) => { if (w.state.items[id]) w.state.equipped = id; };
+  },
   // take ITEM [COUNT|all]
   take(n, ctx, args) {
     const [id, c = '1'] = words(args, n, 1, 2, 'take ITEM  or  take ITEM 3  or  take ITEM all');

@@ -61,6 +61,7 @@ export function compile(files) {
   const warnings = [];
   const warn = (n, m) => warnings.push(n?.at ? `${n.at.file}, line ${n.at.line}: ${m}` : m);
   const nodes = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
+  const jumpNodes = [];
   let gameNode = null;
 
   // Pass 1: collect every definition, so order and file never matter.
@@ -68,7 +69,8 @@ export function compile(files) {
     const kind = n.tokens[0]?.word;
     if (kind === 'include') continue;
     if (kind === 'game') { if (gameNode) fail(n, 'There is already a "game" block.'); gameNode = n; continue; }
-    if (!nodes[kind]) fail(n, `Unknown block "${kind ?? n.text}".${guess(kind, [...KINDS, 'game', 'include'])}`);
+    if (kind === 'jump') { jumpNodes.push(n); continue; }
+    if (!nodes[kind]) fail(n, `Unknown block "${kind ?? n.text}".${guess(kind, [...KINDS, 'game', 'include', 'jump'])}`);
     const name = kind === 'tile' ? n.text.split(/\s+/)[1] : n.tokens[1]?.word;
     if (!name) fail(n, `This ${kind} needs a name.`);
     if (kind !== 'tile' && !/^[A-Za-z]\w*$/.test(name)) fail(n, `"${name}" can't be a name. Use letters, numbers and _, starting with a letter.`);
@@ -212,7 +214,7 @@ export function compile(files) {
 
   // ---- items ----
   for (const [id, n] of nodes.item) {
-    const l = line(n, { opts: ['sprite', 'palette', 'use', 'amount', 'sound', 'power', 'max', 'range', 'shot', 'ammo', 'cost', 'ignites', 'wear'], flags: ['equip', 'flutters'], skip: 2 });
+    const l = line(n, { opts: ['sprite', 'palette', 'use', 'amount', 'sound', 'power', 'max', 'range', 'shot', 'ammo', 'cost', 'ignites', 'wear', 'follows'], flags: ['equip', 'flutters', 'runs'], skip: 2 });
     if (!l.texts[0]) fail(n, 'An item needs a name in quotes.');
     if (!l.opt.sprite || !l.opt.palette) fail(n, 'An item needs sprite=NAME and palette=NAME.');
     const kind = l.opt.use || 'keepsake';
@@ -228,7 +230,8 @@ export function compile(files) {
       amount: num(l.opt.amount ?? '1', n, 'amount'), equip: !!l.opt.equip || kind in tools, found: `You got the ${l.texts[0]}!`, onUse: null,
       power: num(l.opt.power ?? (kind === 'shield' || kind === 'armor' ? '2' : '1'), n, 'power'), max: l.opt.max ? num(l.opt.max, n, 'max') : 0,
       range: num(l.opt.range ?? '3', n, 'range') * 16, shot: l.opt.shot, ammo: l.opt.ammo, cost: num(l.opt.cost ?? '1', n, 'cost'), ignites: l.opt.ignites,
-      wear: l.opt.wear && pal(l.opt.wear, n), counted: COUNTED.includes(kind), flutters: !!l.opt.flutters,
+      wear: l.opt.wear && pal(l.opt.wear, n), counted: COUNTED.includes(kind), flutters: !!l.opt.flutters, runs: !!l.opt.runs,
+      follows: l.opt.follows && ['1', '2'].map((k) => spr(l.opt.follows + k, n)),
     };
   }
 
@@ -304,8 +307,11 @@ export function compile(files) {
     if (o.blinks) def.blinks = num(o.blinks, n, 'blinks');
     for (const k of ['grabs', 'hungry', 'invincible', 'unseen', 'leader']) if (o[k]) def[k] = true;
     children(n, { on: (c) => {
-      if (c.tokens[1]?.word !== 'defeat') fail(c, 'An enemy only has: on defeat');
+      const when = c.tokens[1]?.word;
+      if (when !== 'defeat' && when !== 'beaten') fail(c, 'An enemy only has: on defeat, and on beaten if it has a finisher=');
+      if (when === 'beaten' && !def.finisher) fail(c, '"on beaten" is for an enemy that gets back up, so it needs finisher=.');
       const script = compileBlock(c.children, ctx);
+      if (when === 'beaten') { def.onBeaten = function (w) { w.queue.push(() => script(w, this)); }; return; }
       def.onDefeat = function (w) { w.queue.push(() => script(w, this)); };
     } });
     game.enemies[id] = def;
@@ -456,6 +462,10 @@ export function compile(files) {
         if (!ev) fail(c, 'Say when it happens: on enter, on clear, on switch, on step X Y, or on SIGNAL.');
         const e = { on: ev, once: !!l.opt.once, when: l.when, script: compileBlock(c.children, ctx) };
         if (ev === 'step') Object.assign(e, xy({ words: rest }, c), { w: rest[2] ? num(rest[2], c, 'Width') : 1, h: rest[3] ? num(rest[3], c, 'Height') : 1 });
+        if (ev === 'loop') {
+          if (!room.maze) fail(c, '"on loop" is for a room with a maze=.');
+          e.times = rest[0] ? num(rest[0], c, 'The number of loops') : 1;
+        }
         room.events.push(e);
       },
     });
@@ -469,9 +479,9 @@ export function compile(files) {
   // ---- maps ----
   game.spots = {};
   for (const [id, n] of nodes.map) {
-    const l = line(n, { opts: ['music', 'dungeon', 'goal', 'remembers'], flags: ['dungeon'], skip: 2 });
+    const l = line(n, { opts: ['music', 'dungeon', 'goal', 'remembers'], flags: ['dungeon', 'snow'], skip: 2 });
     if (l.opt.music) ctx.need('song', l.opt.music, n);
-    const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {}, dungeon: l.opt.dungeon === true ? id : l.opt.dungeon || '', goal: l.opt.goal, remembers: l.opt.remembers === 'all' ? Infinity : num(l.opt.remembers ?? '8', n, 'remembers') };
+    const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {}, dungeon: l.opt.dungeon === true ? id : l.opt.dungeon || '', goal: l.opt.goal, snow: !!l.opt.snow, remembers: l.opt.remembers === 'all' ? Infinity : num(l.opt.remembers ?? '8', n, 'remembers') };
     if (map.goal) ctx.need('room', map.goal, n);
     children(n, {
       row: (c) => {
@@ -491,22 +501,31 @@ export function compile(files) {
   // ---- the game block ----
   const g = line(gameNode);
   game.title = g.texts[0] || fail(gameNode, 'Give the game a title in quotes.');
-  game.hero = { pal: 'hero', swordPal: 'steel', weapon: 'sword', shield: 1 };
+  game.hero = { pal: 'hero', swordPal: 'steel', weapon: 'sword', shield: 1, wakes: 6 };
   children(gameNode, {
     subtitle: (c) => { game.subtitle = line(c).texts[0] || ''; },
     music: (c) => { game.titleMusic = c.tokens[1]?.word; ctx.need('song', game.titleMusic, c); },
     start: (c) => { game.start = ctx.place(c.tokens.slice(1), c); },
     hero: (c) => {
-      const l = line(c, { opts: ['sprites', 'palette', 'weapon', 'weaponpalette', 'shield'] }), s = l.opt.sprites || 'hero';
+      const l = line(c, { opts: ['sprites', 'palette', 'weapon', 'weaponpalette', 'shield', 'wakes'] }), s = l.opt.sprites || 'hero';
       for (const part of ['Down', 'Up', 'Side1', 'Side2']) spr(s + part, c);
       if (l.opt.weapon) ctx.need('item', l.opt.weapon, c);
-      game.hero = { down: s + 'Down', up: s + 'Up', side: [s + 'Side1', s + 'Side2'], pal: pal(l.opt.palette || 'hero', c), swordPal: pal(l.opt.weaponpalette || 'steel', c), weapon: l.opt.weapon || 'sword', shield: num(l.opt.shield ?? '1', c, 'shield') };
+      game.hero = { down: s + 'Down', up: s + 'Up', side: [s + 'Side1', s + 'Side2'], pal: pal(l.opt.palette || 'hero', c), swordPal: pal(l.opt.weaponpalette || 'steel', c), weapon: l.opt.weapon || 'sword', shield: num(l.opt.shield ?? '1', c, 'shield'), wakes: l.opt.wakes === 'all' ? Infinity : 2 * num(l.opt.wakes ?? '3', c, 'wakes') };
     },
+    fallen: (c) => { game.fallen = line(c).texts[0] || fail(c, 'Write it as: fallen "Text"'); },
+    snow: () => { game.snow = true; },
+    autosave: () => { game.autosave = true; },
     begin: (c) => { game.begin = compileBlock(c.children, ctx); },
+  });
+  // Places to jump to while testing, in story order. Each one's script says what the hero gained since the one before.
+  game.jumps = jumpNodes.map((n) => {
+    const l = line(n);
+    if (!l.texts[0] || l.texts[0].length > 24) fail(n, 'Name the place in 24 letters or fewer: jump "The dark cave" cave 7 8 up');
+    return { label: l.texts[0], at: ctx.place(l.words.map((word) => ({ word })), n), script: compileBlock(n.children, ctx) };
   });
   if (!game.start) fail(gameNode, 'Say where the game starts: start ROOM X Y');
   if (!game.hero.down) fail(gameNode, 'Add a hero line, such as: hero sprites=hero palette=hero');
-  if (game.title.length > 15) warn(gameNode, 'The title is over 15 letters, so it will be drawn small.');
+  if (game.title.length > 45 || game.title.split(' ').some((x) => x.length > 15)) warn(gameNode, 'The title is too long for big letters, so it will be drawn small.');
 
   // The hero's first weapon is a sword, whatever its item block says.
   if (game.items[game.hero.weapon]) game.items[game.hero.weapon].kind = 'sword';
@@ -522,6 +541,8 @@ export function compile(files) {
   for (const [id, room] of Object.entries(game.rooms)) {
     if (!game.spots[id]) warn(nodes.room.get(id), `The room "${id}" isn't placed in any map.`);
     for (const a of room.actors) {
+      // Words on a solid tile belong to it: a bookshelf reads as a bookshelf, with no signpost on top.
+      if (a.type === 'sign' && !a.sprite && solid(id, a.x, a.y)) { a.unseen = true; continue; }
       if (changed.has(id)) { /* the ground may open up later */ } else if (!a.type.startsWith('enemy:') && solid(id, a.x, a.y)) warn(a.node, 'This stands inside a solid tile.');
       else if (a.type.startsWith('enemy:') && solid(id, a.x, a.y) && !['fly', 'surface', 'lurk', 'tumble', 'spin', 'burrow', 'teleport'].includes(game.enemies[a.type.slice(6)].behavior)) warn(a.node, 'This enemy starts inside a solid tile.');
       delete a.node;

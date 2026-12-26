@@ -8,6 +8,8 @@ import './actors.js';
 import { Player } from './player.js';
 import { addItem, addKeys, heal } from './state.js';
 import { darken } from './dark.js';
+import { Pets } from './pets.js';
+import { snowfall } from './snow.js';
 
 export const HUD = 48, COLS = 16, ROWS = 12, RW = COLS * TILE, RH = ROWS * TILE;
 const SLIDE = 36;
@@ -23,6 +25,7 @@ export class World {
     this.fallen = {};      // beaten enemies, by room. They stay down for a while
     this.trail = [];       // rooms visited, latest first
     this.player = new Player(this);
+    this.pets = new Pets(this);
     this.load(state.at);
   }
 
@@ -39,6 +42,7 @@ export class World {
     this.state.dungeon = def.dungeon || '';
     this.lastTile = null;
     this.player.place(x * TILE, y * TILE, dir);
+    this.pets.gather();
     if (newPlace) { this.state.entrance = { map, rx, ry, x, y, dir }; this.state.checkpoint = { map, rx, ry, x, y, dir }; }
     this.enterRoom(rx, ry);
     this.engine.audio.play(def.music);
@@ -58,7 +62,7 @@ export class World {
     const p = this.player;
     if (!p.sail) this.markSpot();
     this.actors = []; this.pending = []; this.queue = [];
-    this.lit = !this.room.dark; this.used = {}; this.freeze = 0; this.maze = 0;
+    this.lit = !this.room.dark; this.used = {}; this.freeze = 0; this.maze = 0; this.loops = 0;
     const specs = this.room.actors || [];
     const solved = this.flag(`${this.roomKey}/clear`) && specs.some((s) => s.appears === 'clear' || s.opens === 'clear' || s.after === 'clear');
     this.born = [];
@@ -78,6 +82,8 @@ export class World {
     this.hadEnemies = this.foes().length > 0;
     // Do not re-trigger a warp the player is already standing on.
     this.warpArmed = !this.warpUnderPlayer();
+    // Before the room's own scripts start, so a save never catches one halfway through.
+    if (this.game.autosave && this.state.frames) this.game.save?.(this);
     this.trigger('enter');
   }
 
@@ -210,6 +216,7 @@ export class World {
         if (a === this.player && this.room.maze) continue;
         // Only the player may leave, and only where another room exists.
         if (a !== this.player || !this.roomAt(this.rx + Math.sign(Math.floor(tx / COLS)), this.ry + Math.sign(Math.floor(ty / ROWS)))) return true;
+        if (this.gateAhead(tx, ty, a.dir)) return true;
         continue;
       }
       const l = a === this.player && a.ladder;
@@ -224,6 +231,12 @@ export class World {
       if (overlap(b, ob) && !overlap(now, ob)) return true;
     }
     return false;
+  }
+
+  // A one-way gate just over the edge, in the next room, holds the hero back from this side too.
+  gateAhead(tx, ty, dir) {
+    const next = this.roomAt(this.rx + Math.floor(tx / COLS), this.ry + Math.floor(ty / ROWS));
+    return !!next?.actors?.some((s) => s.type === 'oneway' && s.dir !== dir && s.x === (tx + COLS) % COLS && s.y === (ty + ROWS) % ROWS && !s.appears && (!s.when || s.when(this.state)));
   }
 
   // Moves by whole or part pixels. Returns false if something was in the way.
@@ -393,10 +406,12 @@ export class World {
     const from = { x: p.x, y: p.y };
     if (dx) p.x = dx > 0 ? -p.ox : RW - p.w - p.ox;
     if (dy) p.y = dy > 0 ? -p.oy : RH - p.h - p.oy;
+    this.pets.shift(p.x - from.x, p.y - from.y);
     p.stopAction();
-    const step = this.maze;
+    const step = this.maze, loops = this.loops + 1;
     this.enterRoom(this.rx + tx, this.ry + ty);
-    if (!tx && !ty) this.maze = step;
+    // Walked back into the same maze: `on loop 3` runs every third time.
+    if (!tx && !ty) { this.maze = step; this.loops = loops; this.trigger('loop', (ev) => loops % ev.times === 0); }
     this.slide = { n: 0, dx, dy, old, from: { x: from.x - dx * RW, y: from.y - dy * RH } };
   }
 
@@ -428,9 +443,9 @@ export class World {
     await this.engine.transition(() => this.engine.push(this.game.gameOverScene(this)));
   }
 
-  // Comes back at the checkpoint with three hearts, and so does everything the hero had beaten.
+  // Comes back at the checkpoint with three hearts, or as many as the hero line says, and so does everything the hero had beaten.
   revive() {
-    this.state.hp = Math.min(6, this.state.maxHp);
+    this.state.hp = Math.min(this.game.hero.wakes, this.state.maxHp);
     this.player.reset();
     this.fallen = {}; this.room = null;
     this.load(this.state.checkpoint);
@@ -458,7 +473,7 @@ export class World {
 
   drawRoom(g, room, withPlayer = true) {
     g.ctx.drawImage(this.background(room, (this.engine.frame >> 5) % 2), 0, 0);
-    const list = withPlayer ? [...this.actors, this.player] : [...this.actors];
+    const list = withPlayer ? [...this.actors, ...this.pets.list(), this.player] : [...this.actors];
     list.sort((a, b) => (a.layer || 0) - (b.layer || 0) || a.y + a.oy + a.h - (b.y + b.oy + b.h));
     if (withPlayer && this.player.ladder) { const l = this.player.ladder; g.sprite(l.sprite.sprite, l.sprite.pal, l.x, l.y, { turn: l.turn }); }
     for (const a of list) if (a === this.player || (!a.hidden && !(a.inv && a.inv % 4 < 2) && !(a.unseen && !a.inv && !a.stun))) a.draw(g, this);
@@ -474,12 +489,14 @@ export class World {
       v.ctx.translate(s.dx * RW - ox, s.dy * RH - oy);
       this.drawRoom(v, this.room, false);
       const p = this.player, to = { x: p.x, y: p.y };
+      for (const pet of this.pets.list()) pet.draw(v);
       p.x = s.from.x + (to.x - s.from.x) * k; p.y = s.from.y + (to.y - s.from.y) * k;
       p.draw(v, this);
       Object.assign(p, to);
       v.ctx.restore();
     } else this.drawRoom(v, this.room);
     if (!this.lit) darken(v, this);
+    if (this.map.snow) snowfall(v, e.frame, RW, RH);
     const jolt = this.shake ? (this.shake % 4 < 2 ? 2 : -2) : 0;
     g.ctx.drawImage(view, 0, HUD + jolt);
     this.game.drawHud(g, this);

@@ -180,7 +180,7 @@ addShelf({
   // 'yes' if progress would be lost by leaving now, or 'busy' if it also can't be saved right now.
   unsaved() {
     const w = game?.world?.();
-    if (!w || w.state.hp <= 0 || library.progress(current.id)?.frames === w.state.frames) return '';
+    if (!w || w.state.test || w.state.hp <= 0 || library.progress(current.id)?.frames === w.state.frames) return '';
     return w.busy ? 'busy' : 'yes';
   },
   save() { const w = game.world(); w.markSpot(); return game.save(w); },

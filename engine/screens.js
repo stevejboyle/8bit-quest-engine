@@ -4,6 +4,7 @@ import { Menu, wrap } from './ui.js';
 import { World } from './world.js';
 import { newState, SaveSlot, keysHeld } from './state.js';
 import { floors, chartOf, drawChart } from './chart.js';
+import { snowfall } from './snow.js';
 
 function big(g, str, y, code, scale = 2) {
   g.ctx.save();
@@ -39,12 +40,25 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
   };
 
   game.play = begin;
-  game.save = (w) => slot.write(w.state);
+  // A test run never touches the real save.
+  game.save = (w) => !w.state.test && slot.write(w.state);
   game.newGame = () => {
     const w = begin(newState(game.start()));
     if (game.begin) w.queue.unshift(() => game.begin(w));
     return w;
   };
+
+  // For testing in god mode: a list of places to jump to, each with what the hero would have by then.
+  game.jumpTo = async (i) => {
+    const state = { ...newState(game.start()), test: true };
+    for (const j of game.jumps.slice(0, i + 1)) { state.at = j.at(); await j.script(new World(engine, game, state)); }
+    Object.assign(state, { hp: state.maxHp, frames: 1, seen: {}, at: game.jumps[i].at(), checkpoint: game.jumps[i].at(), entrance: game.jumps[i].at() });
+    begin(state);
+  };
+  const canJump = () => engine.god && game.jumps.length > 0;
+  const jumpMenu = () => engine.push(new Menu(game.jumps.map((j) => j.label), { title: 'Jump to (not saved)', x: 12, y: 28, rows: 12, rowHeight: 14 }, (i) => {
+    if (i >= 0) engine.transition(() => game.jumpTo(i));
+  }));
 
   game.nextItem = (w, step) => {
     const own = Object.keys(w.state.items).filter((id) => game.items[id]?.equip);
@@ -92,6 +106,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     overlay: true,
     secrets: true, note: '', chart: null, floor: 0,
     update(e) {
+      if (!this.chart && canJump() && e.input.tapped('down')) { w.sfx('ok'); jumpMenu(); return; }
       if (e.input.tapped('up') || e.input.tapped('down')) {
         const all = floors(w);
         this.floor = Math.max(0, all.indexOf(w.map));
@@ -104,7 +119,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
         if (step && all.length > 1) { this.floor = (this.floor + step + all.length) % all.length; this.chart = chartOf(w, all[this.floor]); w.sfx('move'); }
       } else if (e.input.tapped('right')) { game.nextItem(w, 1); w.sfx('move'); }
       else if (e.input.tapped('left')) { game.nextItem(w, -1); w.sfx('move'); }
-      if (e.input.pressed('a')) { const ok = game.save(w); this.note = ok ? 'Saved' : 'Could not save'; w.sfx(ok ? 'heal' : 'deny'); }
+      if (e.input.pressed('a')) { const ok = game.save(w); this.note = ok ? 'Saved' : w.state.test ? 'Test run, so not saved' : 'Could not save'; w.sfx(ok ? 'heal' : 'deny'); }
       if (e.input.pressed('start') || (e.input.pressed('b') && !this.chart)) { w.sfx('back'); e.remove(this); }
     },
     draw(g, e) {
@@ -131,7 +146,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
       g.text('Belongings', 24, 150, 0x21);
       if (!rest.length) g.text('Nothing yet', 24, 166, 0x00);
       rest.slice(0, 18).forEach((d, i) => g.sprite(d.sprite, d.pal, ...spot(i, 162)));
-      g.text(this.note || (tools.length > 1 ? '< > choose   UP map' : 'UP map'), 24, 206, this.note ? 0x2a : 0x10);
+      g.text(this.note || (canJump() ? 'UP map       DOWN jump to' : tools.length > 1 ? '< > choose   UP map' : 'UP map'), 24, 206, this.note ? 0x2a : 0x10);
       g.text('A save     START return', 24, 218, 0x10);
     },
   });
@@ -142,7 +157,11 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
         e.transition(() => { if (i) game.title_(); else { e.scenes = [w]; w.revive(); } });
       }));
     },
-    draw(g) { g.clear(0x0f); big(g, 'You fell', 70, 0x16); },
+    draw(g) {
+      g.clear(0x0f);
+      big(g, 'You fell', game.fallen ? 44 : 70, 0x16);
+      if (game.fallen) wrap(game.fallen, 28).forEach((l, i) => g.center(l, 80 + i * 14, 0x20));
+    },
   });
 
   game.endingScene = (w, texts) => ({
@@ -151,6 +170,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     update(e) { if (++this.t > 90 && (e.input.pressed('a') || e.input.pressed('start'))) e.transition(game.title_); },
     draw(g, e) {
       nightSky(g, e.frame);
+      if (game.snow) snowfall(g, e.frame, W, H);
       big(g, 'The End', 34, 0x28);
       let y = 78;
       for (const t of texts) { for (const l of wrap(t, 28)) { g.center(l, y, 0x20); y += 14; } y += 8; }
@@ -174,13 +194,31 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
             try { game.play(saved); } catch { game.play({ ...saved, at: game.start(), checkpoint: game.start(), entrance: game.start() }); }
           });
         };
-        e.push(new Menu(saved ? ['Continue', 'New game'] : ['Start'], { x: saved ? 76 : 88, y: 144, cancel: false }, go));
+        const pick = (i) => {
+          // With autosave on, a new game soon writes over the old one, so check first.
+          if (!saved || !i || !game.autosave) { go(i); return; }
+          e.push(new Menu(['Keep my progress', 'Start over'], { x: 48, y: 144, cancel: false }, go));
+        };
+        this.menu = () => {
+          const items = saved ? ['Continue', 'New game'] : ['Start'], first = items.length;
+          if (canJump()) items.push('Jump to...');
+          // The list goes back to this menu if nothing is chosen.
+          const choose = (i) => { if (i < first) pick(i); else { this.menu(); jumpMenu(); } };
+          this.open = e.push(new Menu(items, { x: canJump() || saved ? 76 : 88, y: canJump() ? 136 : 144, cancel: false }, choose));
+        };
+        this.menu();
       },
+      onGod(e) { if (e.scenes.includes(this.open)) { e.remove(this.open); this.menu(); } },
       draw(g, e) {
         nightSky(g, e.frame);
-        if (game.title.length <= 15) { big(g, game.title, 66, 0x0c); big(g, game.title, 64, 0x20); } else g.center(game.title, 68, 0x20);
-        if (game.subtitle) g.center(game.subtitle, 92, 0x28);
+        if (game.snow) snowfall(g, e.frame, W, H);
+        // Up to three lines of big letters. A word too long for one line makes the whole title small.
+        const lines = wrap(game.title, 15), fits = lines.length <= 3 && lines.every((l) => l.length <= 15), y = 64 - (lines.length - 1) * 12;
+        if (fits) lines.forEach((l, i) => { big(g, l, y + i * 22 + 2, 0x0c); big(g, l, y + i * 22, 0x20); }); else g.center(game.title, 68, 0x20);
+        if (game.subtitle) g.center(game.subtitle, fits ? y + lines.length * 22 + 6 : 92, 0x28);
         g.sprite(game.hero.side[(e.frame >> 4) % 2], game.hero.pal, (e.frame / 2) % 300 - 24, 210);
+        // Anyone who can follow the hero follows here too.
+        Object.values(game.items).filter((d) => d.follows).forEach((d, i) => g.sprite(d.follows[(e.frame + i * 5 >> 3) % 2], d.pal, (e.frame / 2) % 300 - 24 - (i + 1) * 18, 210));
       },
     });
   };

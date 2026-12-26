@@ -183,3 +183,119 @@ test('blowing on the cartridge switches god mode on and off, but only on screens
   screen.secrets = true;
   enter('up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.god, false);
 });
+
+// ---- companions, snow, jumps and other extras, tried out on the Workshop ----
+const EXTRAS = `
+item pup "Pup" sprite=fairy palette=hero use=boomerang follows=pup runs
+map snowy "Snowfield" music=wilds snow
+  row field shed
+room field
+  art
+${'    ................\n'.repeat(12)}  sign 3 3 "Out in the open."
+room shed
+  art
+${'    ................\n'.repeat(11)}    ........P.......
+  sign 8 11 "On a pillar."
+  oneway 0 5 right
+jump "Garden" garden 7 5 up
+  give pup quietly
+jump "Snowfield" field 7 5 up
+  give raft quietly
+`;
+const withExtras = (change = (s) => s) => {
+  // The pup borrows the hero's pictures, so this needs no art of its own.
+  const art = workshop['art.quest'].match(/^sprite heroSide1\n(?: .*\n)+/m)[0];
+  const pup = [1, 2].map((n) => art.replace('heroSide1', 'pup' + n)).join('\n');
+  const main = workshop['main.quest'].replace('  start hall 7 8 up\n', '  start hall 7 8 up\n  snow\n  autosave\n  fallen "Up you get."\n').replace('weaponpalette=steel', 'weaponpalette=steel wakes=all');
+  return compile({ ...workshop, 'main.quest': change(main + '\n' + pup + EXTRAS) });
+};
+const swapExtra = (a, b) => (s) => { assert.ok(s.includes(a), `extras have: ${a}`); return s.replace(a, b); };
+const fakeEngine = () => ({ god: true, audio: { play() {}, effect() {} }, input: {}, scenes: [], push(s) { this.scenes.push(s); }, replaceAll(s) { this.scenes = [s]; } });
+
+test('companions, snow, autosave and kinder falls compile', () => {
+  const { game, warnings } = withExtras();
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(game.items.pup.follows, ['pup1', 'pup2']);
+  assert.equal(game.items.pup.runs, true);
+  assert.equal(game.hero.wakes, Infinity);
+  assert.ok(game.autosave && game.snow && game.maps.snowy.snow && !game.maps.yard.snow);
+  assert.equal(game.fallen, 'Up you get.');
+});
+
+test('words on a solid tile have no signpost', () => {
+  const { rooms } = withExtras().game, sign = (room) => rooms[room].actors.find((a) => a.type === 'sign');
+  assert.equal(sign('shed').unseen, true);
+  assert.equal(sign('field').unseen, undefined);
+});
+
+for (const [name, a, b, want] of [
+  ['equipping something that has no use', '  give raft quietly\n', '  equip raft\n', /isn't used with the B button/],
+  ['"on beaten" without a finisher', 'map snowy', 'enemy softy sprites=goblin palette=wooden behavior=walk\n  on beaten\n    sound secret\nmap snowy', /needs finisher=/],
+  ['a follower with no pictures', 'follows=pup', 'follows=pop', /pop1/],
+  ['a loop event outside a maze', '  sign 3 3 "Out in the open."', '  on loop 3\n    sound secret', /for a room with a maze/],
+]) test(`explains ${name}`, () => assert.throws(() => withExtras(swapExtra(a, b)), want));
+
+test('an enemy with a finisher can have lines for when it drops', () => {
+  const { game } = withExtras(swapExtra('map snowy', 'enemy hardy sprites=goblin palette=wooden behavior=walk finisher=arrow\n  on beaten\n    sound secret\nmap snowy'));
+  assert.equal(typeof game.enemies.hardy.onBeaten, 'function');
+});
+
+test('autosave happens before a room\'s scripts, and not before the story begins', async () => {
+  const { World } = await import('../engine/world.js');
+  const { game } = withExtras(swapExtra('  sign 3 3 "Out in the open."', '  on enter\n    sound secret'));
+  const saves = []; game.save = (w) => saves.push([w.room.id, w.queue.length]);
+  const w = new World(fakeEngine(), game, newState(game.start()));
+  assert.equal(saves.length, 0);
+  w.state.frames = 1; w.load({ map: 'snowy', rx: 0, ry: 0, x: 7, y: 5 });
+  assert.deepEqual(saves, [['field', 0]]);
+  assert.equal(w.queue.length, 1);
+});
+
+test('a one-way gate at the edge of a room can\'t be entered from the room before it', async () => {
+  const { World } = await import('../engine/world.js');
+  const reach = (change) => {
+    const { game } = withExtras(change), w = new World(fakeEngine(), game, newState(game.start())), p = w.player;
+    w.load({ map: 'snowy', rx: 0, ry: 0, x: 14, y: 5 }); p.dir = 'right';
+    let n = 0; while (n++ < 40 && w.move(p, 1, 0));
+    return p.x;
+  };
+  assert.ok(reach() > 248);
+  assert.ok(reach(swapExtra('oneway 0 5 right', 'oneway 0 5 left')) < 243);
+});
+
+test('every place to jump to works, builds on the ones before, and is never saved', async () => {
+  const { addScreens } = await import('../engine/screens.js');
+  const written = [], engine = fakeEngine(), game = addScreens(engine, withExtras().game, { read: () => null, write: (s) => written.push(s) });
+  assert.equal(game.jumps.length, 2);
+  for (let i = 0; i < game.jumps.length; i++) {
+    await game.jumpTo(i);
+    const w = engine.scenes[0];
+    assert.equal(w.blocked(w.player, w.player.x, w.player.y), false, game.jumps[i].label);
+    assert.equal(game.save(w), false);
+  }
+  const { items } = engine.scenes[0].state;
+  assert.ok(items.pup && items.raft);
+  assert.equal(written.length, 0);
+});
+
+test('a maze can speak up on every third loop, but not to someone who gets it right', async () => {
+  const { World } = await import('../engine/world.js');
+  const maze = 'room twisty maze=left,left,right exit=up\n';
+  assert.ok(workshop['yard.quest'].includes(maze));
+  const { game } = compile({ ...workshop, 'yard.quest': workshop['yard.quest'].replace(maze, maze + '  on loop 3\n    sound secret\n') });
+  const w = new World(fakeEngine(), game, newState(game.start()));
+  w.load({ map: 'yard', rx: 3, ry: 1, x: 7, y: 6 });
+  Object.assign(w.engine, { gfx: { make: () => ({ getContext() {} }) } }); w.on = () => ({}); w.drawRoom = () => {};
+  const go = (x) => { w.queue = []; w.player.x = x; w.player.y = 88; w.checkEdges(); return [w.room.id, w.queue.length]; };
+  assert.deepEqual([go(270), go(270), go(270)], [['twisty', 0], ['twisty', 0], ['twisty', 1]]);
+  assert.deepEqual([go(-20), go(-20), go(270)], [['twisty', 0], ['twisty', 0], ['clearing', 0]]);
+});
+
+test('jumping about works in any game that lists places', async () => {
+  const { addScreens } = await import('../engine/screens.js');
+  const engine = fakeEngine(), game = addScreens(engine, compile(files).game, { read: () => null, write: () => true });
+  game.install();
+  await game.jumpTo(1);
+  assert.equal(engine.scenes[0].room.id, 'entry');
+  assert.ok(engine.scenes[0].state.items.sword && engine.scenes[0].state.items.gatekey);
+});

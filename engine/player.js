@@ -47,7 +47,9 @@ export class Player {
     if (!dir) { this.pushing = 0; return; }
     this.dir = dir;
     this.step++;
+    const x = this.x, y = this.y;
     this.walk(dir);
+    if (this.x !== x || this.y !== y) this.world.pets.lead(x, y);
   }
 
   walk(dir) {

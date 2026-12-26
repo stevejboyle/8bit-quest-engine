@@ -30,3 +30,15 @@ scene flame_returns
   if coins >= 40
     say "Elder Moss" "And {coins} coins in your pocket, too. Not a bad day's work."
   finish "The flame is home, and the lantern shines over the Hollow once more." "Thanks for playing!"
+
+// Places to jump to while testing, from the title or pause screen in God Mode.
+jump "The village" village 7 6 down
+  give sword quietly
+  set met_elder
+
+jump "Into the Hollow" entry 7 9 up
+  give gatekey quietly
+
+jump "The Gloop King" hub 7 2 up
+  give bombs 6 quietly
+  give smallkey quietly

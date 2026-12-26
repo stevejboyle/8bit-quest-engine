@@ -4,7 +4,7 @@ A game is a set of `.quest` text files. Each game has its own folder, or is pack
 
 **Trying changes.** On the game page press **Edit script**, change something, and press **Run** (Ctrl or Cmd + Enter). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser.
 
-**Testing.** God mode keeps you alive while you try things. Pause, then blow on the cartridge: Up, B, B, B, Down, Start. The same code switches it off.
+**Testing.** God mode keeps you alive while you try things. Pause, then blow on the cartridge: Up, B, B, B, Down, Start. The same code switches it off. It can also take you straight to any part of a game that lists places to go: see [Jumping about while testing](#jumping-about-while-testing).
 
 **Sharing a game.** Saving it from the page, or running `npm run pack -- FOLDER`, puts all of a game's scripts in one `.qpkg` file. It's an ordinary zip, and it holds everything the game includes, `art.quest` and all.
 
@@ -69,7 +69,15 @@ game "Title"
     narrate "It begins."
 ```
 
-`sprites=hero` uses the sprites `heroDown`, `heroUp`, `heroSide1` and `heroSide2`. The hero starts with a plain shield that stops simple shots from the front. Add `shield=0` to make them find one.
+`sprites=hero` uses the sprites `heroDown`, `heroUp`, `heroSide1` and `heroSide2`. The hero starts with a plain shield that stops simple shots from the front. Add `shield=0` to make them find one. After a fall they wake with three hearts. `wakes=5` or `wakes=all` is kinder.
+
+More lines for this block, all optional:
+
+| Line | Does |
+|---|---|
+| `autosave` | Saves on entering each room. The title screen then checks before a new game replaces an old one |
+| `snow` | Snow falls on the title and the ending |
+| `fallen "Text"` | A line for the screen after a fall |
 
 ## Rooms and maps
 
@@ -91,6 +99,8 @@ Tiles in the demo art (add your own with `tile`, see Art):
 | `:` path, `s` sand | `_` floor, `#` inside wall | `X` brick, `i` torch |
 | `T` tree, `^` cliff, `C` cave mouth | `b` bed, `B` shelf, `p` pot, `m` doormat | `P` pillar, `o` dark water |
 | `~` water, `=` bridge | `%` black, solid | `d` dock, for the raft (in `arsenal.quest`) |
+
+Add `snow` to a map line and it snows there.
 
 ### Reusing a layout
 
@@ -132,31 +142,42 @@ room woods maze=left,left,right exit=up      // loops until the hero goes left, 
 
 In a maze, going `exit=` always leads out. The last turn and the exit both need a room on that side.
 
+### Jumping about while testing
+
+```
+jump "The dark cave" cave 7 8 up            // a name, then ROOM X Y FACING
+  give lantern quietly
+  set met_elder
+```
+
+In God Mode, the title screen has "Jump to..." and pressing Down on the pause screen opens the same list. Write jumps in story order: choosing one runs every jump above it first, so each only lists what the hero gained since the last. A test run is never saved, so real progress is safe. Refresh the page to get back to it.
+
 ### What goes in a room
 
 | Line | What it is |
 |---|---|
 | `warp 3 4 -> home 7 8 up` | Takes the hero to another room. `warp 7 9 wide -> ...` covers two tiles |
 | `npc 9 8 "Name" sprites=folk palette=folkRed` | A character. Put what they do underneath, or add a second text. `roam=1` lets them wander, `dir=left` sets their facing |
-| `sign 9 5 "Text"` | A sign |
+| `sign 9 5 "Text"` | A sign. On a solid tile, such as a bookshelf, only the words are added |
 | `chest 5 6 bombs 6` | A chest holding an item, with an optional count. Lines underneath run after it opens |
 | `treasure 7 5 vessel` | An item standing in the open, taken once |
 | `enemy slime 5 4` | An enemy. Beaten ones stay down for a while (see Dungeons). `carries=smallkey` makes it hold an item and drop it when beaten |
 | `lock 7 0 wide "Text"` | A locked door that takes a small key. `needs=gatekey` asks for a certain item instead |
 | `shutter 7 11 wide opens=clear` | Bars that drop behind the hero and lift on an event |
 | `crack 10 3` | A weak wall that only a bomb opens. On the edge of a room, put one in each room and opening either opens both. A `lock` works the same way |
-| `block 5 5` | A block to push. `heavy` needs the Power Glove, and `after=clear` won't move until that event |
+| `block 5 5` | A block to push. `heavy` needs a `use=glove` item, and `after=clear` won't move until that event |
 | `switch 8 3` | Fires the `switch` event when a block rests on it |
 | `stairs 12 9 -> cellar 7 9 up` | A stairway. Unlike a warp it can be hidden: add `appears=found` |
 | `bush 6 3` | A bush that fire burns away |
 | `falsewall 4 8 tile=X` | Looks like that tile, but the hero can walk through |
-| `oneway 4 2 left` | A gate that only lets the hero through in that direction |
+| `oneway 4 2 left` | A gate that only lets the hero through in that direction. On the edge of a room, it also stops them coming in from the next one |
 | `statue 7 2` | A statue. `shoots=130 shot=fireball` makes it fire, and `wakes=knight` makes it come alive when touched |
 | `sale 4 5 bait 5` | An item for sale: X Y ITEM PRICE, then an optional count. `once` sells it one time only. Nobody is charged for something they can't carry or already have |
 
 Any of these can also take:
 
 - `id=NAME`, to name it for `walk`, `face` and `remove`. Give chests and doors an id too: saves remember them by it, so you can reorder the room later without upsetting old saves.
+- `sprite=` and `palette=`, to change how it looks. A `sign` with `sprite=lamp` is a lamp the hero can use.
 - `appears=clear`, to stay hidden until an event.
 - `fires=NAME` on a `bush`, `crack`, `block` or `lock`, to send that event when it's burned, blown open, pushed or unlocked. This is how you hide a stairway: `bush 12 3 fires=found`, then `stairs 12 3 -> cellar 7 9 up appears=found`.
 - `when CONDITION` at the end of the line, to be there only if it's true on entering the room.
@@ -172,6 +193,7 @@ Any of these can also take:
   on switch                        // a block is on the switch
   on step 7 5 2 1                  // stepping on X Y, optional WIDTH HEIGHT
   on flute                         // the flute is played here
+  on loop 3                        // every third time a maze leads back into itself
   on prize                         // your own event, sent with: signal prize
 ```
 
@@ -245,6 +267,7 @@ Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `co
 | `signal prize` | Fires your own event in this room |
 | `warp ROOM X Y up` | Moves the hero. The script ends there |
 | `save` | Saves the game |
+| `equip bow` | Puts an item in the hero's hand, ready for B |
 | `finish "Words" "More words"` | Ends the game and shows the closing screen |
 
 Add `in ROOM` to the end of any `change` to do it somewhere else, such as `change 7 11 2 1 "=" in lake`. If the ground turns solid under the hero, they step to the nearest open spot.
@@ -273,6 +296,8 @@ item tonic "Red Tonic" sprite=potion palette=potion
 
 **Picked up:** `coins`, `key` (small key), `heart` (one more heart for good), `heal`, `freeze` (every enemy in the room stands still), `map` and `compass` (for the dungeon they're found in).
 
+Add `follows=NAME` and the item walks behind the hero on foot, using the sprites `NAME1` and `NAME2`, drawn facing right. Several can follow in a line.
+
 **Work by being owned:**
 
 | `use=` | Does |
@@ -290,11 +315,12 @@ item tonic "Red Tonic" sprite=potion palette=potion
 | `use=` | Does |
 |---|---|
 | `bomb` | Drops a bomb |
-| `boomerang` | Stuns enemies and fetches small things. `range=` is in tiles |
+| `boomerang` | Stuns enemies and fetches small things. `range=` is in tiles. Add `runs` for an animal that dashes along the ground, and fetches treasure too |
 | `bow` | Fires `shot=`. `ammo=coin cost=1` says what each arrow uses up |
 | `wand` | Fires `shot=`. With the item named by `ignites=`, it leaves a fire behind |
 | `candle` | Throws a flame and lights the room, once each visit. `power=2` has no limit |
-| `flute` | Fires `on flute` in the room. If nothing answers, the item's own `on use` runs |
+| `flute` | Fires `on flute` in the room. If nothing answers, the item's own `on use` runs. `sound=` changes the tune |
+| `lamp` | Lights a dark room. If it's already lit, the item's own `on use` runs |
 | `bait` | Draws every enemy marked `hungry` |
 
 `max=8` limits how many can be carried. `flutters` makes an item drift about when it's dropped or standing in the open.
@@ -349,7 +375,7 @@ Mix any of these with any behavior.
 | `immune=arrow,fire` | These do nothing |
 | `weak=arrow` | Only these hurt it |
 | `fatal=arrow` | These beat it in one hit |
-| `finisher=arrow` | At zero health it drops, then gets back up unless this ends it |
+| `finisher=arrow` | At zero health it drops, then gets back up unless this ends it. Lines under `on beaten` run each time it drops, such as `equip silverbow` as a hint |
 | `splits=slime:2` | A blow that doesn't beat it splits it into that many |
 | `leaves=NAME` | Another enemy appears where it fell |
 | `limbs=NAME:4:ring` | Grows that many of another enemy: `fixed` around it, circling in a `ring`, or on a `neck` |

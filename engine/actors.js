@@ -76,7 +76,9 @@ defineActor('chest', {
 defineActor('treasure', {
   ox: 3, oy: 3, w: 10, h: 10,
   update(w) {
-    if (!overlap(w.box(this), w.box(w.player))) return;
+    if (overlap(w.box(this), w.box(w.player))) this.take(w);
+  },
+  take(w) {
     w.forget(this);
     if (this.quiet) { w.collect(this.item, this.count); w.sfx('secret'); return; }
     w.run(async () => { await w.give(this.item, this.count); await this.then?.(w, this); });
@@ -298,7 +300,7 @@ defineActor('sale', {
     if (this.once) w.forget(this);
     w.run(() => w.give(this.item, this.count));
   },
-  draw(g, w) { const d = w.game.items[this.item], p = String(this.price); g.sprite(d.sprite, d.pal, this.x, this.y); g.text(p, this.x + 8 - p.length * 4, this.y + 19); },
+  draw(g, w) { const d = w.game.items[this.item], p = String(this.price); g.sprite(d.sprite, d.pal, this.x, this.y); g.rect(this.x + 6 - p.length * 4, this.y + 17, p.length * 8 + 4, 11, 0x0f); g.text(p, this.x + 8 - p.length * 4, this.y + 19); },
 });
 
 // Wraps the parts every enemy shares: health, defences, being knocked back, dying and drops.
@@ -365,7 +367,7 @@ export function defineEnemy(name, type) {
       if (w.player.heldBy !== this) this.knock = { dir: blow.dir, n: 7 };
       if (this.hp <= 0 && this.finisher && !this.beaten) {
         // Down, but not out: only the finishing weapon ends it.
-        this.hp = 1; this.beaten = true; this.stun = 240; w.sfx('defeat');
+        this.hp = 1; this.beaten = true; this.stun = 240; w.sfx('defeat'); this.onBeaten?.(w);
         return;
       }
       if (this.hp > 0) {

@@ -50,12 +50,13 @@ class Dialogue {
 }
 
 export class Menu {
-  constructor(items, { x = 8, y = 8, w, cancel = true, title, start = 0, onMove, rowHeight = 14 } = {}, done) {
+  constructor(items, { x = 8, y = 8, w, cancel = true, title, start = 0, onMove, rowHeight = 14, rows = Infinity } = {}, done) {
     this.overlay = true;
     this.items = items.map((i) => (typeof i === 'string' ? { label: i } : i));
     this.w = w || Math.max(...this.items.map((i) => i.label.length + (i.right ? i.right.length + 1 : 0)), title ? title.length - 1 : 0) * 8 + 32;
     this.rowHeight = rowHeight;
-    this.h = this.items.length * rowHeight + 14 + (title ? 14 : 0);
+    this.rows = Math.min(rows, this.items.length); // more items than this scroll
+    this.h = this.rows * rowHeight + 14 + (title ? 14 : 0);
     this.x = x < 0 ? W + x - this.w : x; this.y = y;
     Object.assign(this, { cancel, title, onMove, done, i: start });
   }
@@ -75,7 +76,11 @@ export class Menu {
     g.window(this.x, this.y, this.w, this.h);
     let y = this.y + 10;
     if (this.title) { g.text(this.title, this.x + 12, y, 0x28); y += 14; }
+    const first = Math.max(0, Math.min(this.i - (this.rows >> 1), this.items.length - this.rows));
+    if (first > 0) g.text('-', this.x + this.w - 18, this.y + 10);
+    if (first + this.rows < this.items.length) g.text(MORE, this.x + this.w - 18, this.y + this.h - 14);
     this.items.forEach((it, i) => {
+      if (i < first || i >= first + this.rows) return;
       const c = it.disabled ? 0x00 : 0x20;
       if (i === this.i && (e.top !== this || e.frame % 24 < 18)) g.text(CURSOR, this.x + 8, y);
       g.text(it.label, this.x + 20, y, c);

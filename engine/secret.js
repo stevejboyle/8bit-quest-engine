@@ -17,6 +17,7 @@ export class Secret {
       e.input.now.clear(); // that last press isn't for the menu
       e.god = !e.god;
       e.onGod?.(e.god);
+      e.scenes.forEach((s) => s.onGod?.(e));
       e.audio.effect('blast');
       e.push(glitch(e.god));
       return;
