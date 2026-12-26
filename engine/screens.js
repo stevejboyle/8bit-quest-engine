@@ -81,7 +81,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     slotBox(120, 'B', s.equipped);
     const jinxed = (w.player.jinx || s.jinxed) && w.engine.frame % 16 < 8;
     slotBox(148, 'A', jinxed ? null : w.best('sword')?.id);
-    g.text(w.engine.god ? 'GOD MODE' : 'HEALTH', 184, 8, w.engine.god ? 0x28 : 0x16);
+    g.text('HEALTH', 184, 8, 0x16);
     for (let i = 0; i < s.maxHp / 2; i++) {
       const v = s.hp - i * 2;
       g.sprite(v >= 2 ? 'heartFull' : v > 0 ? 'heartHalf' : 'heartEmpty', 'heart', 184 + (i % 8) * 8, 21 + Math.floor(i / 8) * 9);

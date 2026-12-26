@@ -25,7 +25,7 @@ For testing. If a cartridge won't behave, take it out, blow on it, and put it ba
 
 **Up, B, B, B, Down, Start**
 
-On a keyboard that's Up, X, X, X, Down, Enter. It works on a gamepad and the touch buttons too. Enemies still hit you and knock you back, but you lose no hearts and can't die. The top of the screen says GOD MODE while it's on. It stays on for every game in that browser, even after a refresh, until you enter the code again.
+On a keyboard that's Up, X, X, X, Down, Enter. It works on a gamepad and the touch buttons too. Enemies still hit you and knock you back, but you lose no hearts and can't die. GOD MODE stays at the top of every screen while it's on. It's part of the engine, so it works in any game, including ones opened from a `.qpkg`. It stays on for every game in that browser, even after a refresh, until you enter the code again.
 
 ## Make your own
 

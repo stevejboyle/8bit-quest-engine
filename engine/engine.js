@@ -63,6 +63,8 @@ export class Engine {
     this.gfx.clear();
     for (let i = Math.max(0, from); i < this.scenes.length; i++) this.scenes[i].draw(this.gfx, this);
     this.gfx.fade(this.fadeLevel);
+    // Drawn last and on every screen, so nobody forgets it's on. In play it stands where HEALTH would.
+    if (this.god) { this.gfx.rect(182, 6, 68, 12, 0x0f); this.gfx.text('GOD MODE', 184, 8, 0x28); }
   }
 
   start() {
