@@ -222,7 +222,7 @@ Each line names the place to look at, what is wrong there, and what it costs. Th
 | `Possible trap` | It may be what you meant. The only way out is to fall and wake up elsewhere, coins could run out before something the hero must buy, or a lock stops nobody |
 | `Can't tell` | It depends on a condition that is beyond this, such as sums that build on each other. Try that part yourself |
 
-It understands locks, keys, tools, coins, one-way gates, warps, bars, changes to the ground, and conditions about what the hero has, knows and has done. It counts small keys and coins, and knows that what a returning enemy drops never runs out. It takes for granted that the player wins any fight they have a weapon for, and gets through mazes and countdowns. It doesn't solve block puzzles, and lists the rooms that have one.
+It understands locks, keys, tools, coins, bosses with phases, one-way gates, warps, bars, changes to the ground, and conditions about what the hero has, knows and has done. It counts small keys and coins, and knows that what a returning enemy drops never runs out. It takes for granted that the player wins any fight they have a weapon for, and gets through mazes and countdowns. It doesn't solve block puzzles, and lists the rooms that have one.
 
 So a clean result means it found nothing wrong, and not that the game was played through. The game itself opens and plays either way.
 
@@ -639,7 +639,7 @@ enemy redslime sprites=slime1,slime2 palette=slimeRed health=3 touch=1 behavior=
 | `turret` | Stays put, opens to shoot. Only hurt while open |
 | `snake` | A long body, one piece for each point of health. The second sprite is the body |
 | `pace` | A boss that paces and fires a fan of `spread=3` shots. With `blinks=150` it's only hurt while its eye is open |
-| `leap` | A 32 by 24 boss that leaps. Meaner at half health, with `summons=slime` and `palette2=` |
+| `leap` | A 32 by 24 boss that leaps. Meaner at half health, with `summons=slime` and `palette2=`. For more than that, see [Phases](#phases) |
 
 `health` is sword hits, `touch` is half hearts, and drops are percentages. New kinds of movement are written in `engine/behaviors.js`.
 
@@ -654,6 +654,7 @@ Mix any of these with any behavior.
 | `immune=arrow,fire` | These do nothing |
 | `weak=arrow` | Only these hurt it |
 | `fatal=arrow` | These beat it in one hit |
+| `exposed=90:150` | Can be hurt for 90 steps, when it flashes, and then not for 150, over and over. It starts out safe |
 | `finisher=arrow` | At zero health it drops, then gets back up unless this ends it. Lines under `on beaten` run each time it drops, such as `equip silverbow` as a hint |
 | `splits=slime:2` | A blow that doesn't beat it splits it into that many |
 | `leaves=NAME` | Another enemy appears where it fell |
@@ -663,9 +664,46 @@ Mix any of these with any behavior.
 | `grabs` | Carries the hero back to the entrance |
 | `swallows` | Holds the hero until beaten. `swallows=greatshield` eats that item too |
 | `jinx=240` | Its touch stops the sword for that many steps. `jinx=forever` lasts until something with `jinx=cure` is touched |
-| `leader` | When it falls, the rest like it fall too |
+| `leader` | When it falls, the rest like it fall too, and so do helpers it called in a phase |
 | `hungry` | Goes for bait |
 | `invincible` | Can't be hurt, and doesn't count for `on clear` |
+
+### Phases
+
+A boss can change as it is worn down. Each `phase` names the health it starts at, then what is different from there on:
+
+```
+enemy boiler sprites=boiler1,boiler2 palette=boiler health=14 behavior=pace speed=0.5 shoots=130 shot=fireball finisher=arrow
+  phase 10 speed=0.25 summons=cinder:2 guarded
+    narrate "While the cinders burn, the boiler can't be hurt."
+  phase 6 behavior=leap exposed=130:110
+    shake 40
+  on beaten
+    narrate "It's down. An arrow would put it out for good."
+  on defeat
+    set boilers = boilers + 1
+```
+
+- **What can change:** `behavior`, `sprites`, `palette`, `touch`, `speed`, `shoots`, `shot`, `spread`, `blinks`, `armor`, `weak`, `immune`, `fatal` and `exposed`. A change lasts until a later phase changes it again. To drop a trait, write `weak=any`, or `none` for `immune`, `fatal`, `armor` and `exposed`.
+- **Limits:** pictures must keep the same size. A phase can't change to `trap`, `tumble`, `surface` or `snake`, and an enemy with `splits` can't have phases.
+- **Helpers:** `summons=cinder:2` brings in two of another enemy, somewhere the hero can get to. With `guarded`, nothing hurts the boss until they are all beaten. For an exact place, use `spawn` in the lines underneath instead.
+- **The lines underneath** run once, when the phase starts.
+
+The rules:
+
+| When | What happens |
+|---|---|
+| One blow goes past several phases | They all start, in order. No script or helper is skipped |
+| A blow beats it outright | The phases it hadn't reached never start. With `finisher`, the first drop starts them all |
+| It gets back up, with `finisher` | It stays in its last phase, at half health |
+| The hero falls, or leaves before the room is clear | The fight starts over from the first phase, without the helpers. The scripts of its phases run again |
+| It falls with helpers left | The room isn't clear until they are beaten too, unless it is a `leader` |
+
+Because a fight can start over, give the prize in the room and not in a phase: a chest with `appears=clear`, or lines under `on clear`, come only once. `on defeat` runs every time it is beaten.
+
+The Workshop has this boss to copy, in `workshop/foundry.quest`.
+
+### Ways to hit something
 
 The ways to hit something are `sword`, `beam`, `arrow`, `boomerang`, `fire`, `magic`, `bomb` and `flute`. An enemy bigger than 16 by 16 only needs bigger art.
 

@@ -87,5 +87,21 @@ h2 { margin: 0; font: 700 26px/1.1 "Pixelify Sans", "Courier New", monospace; co
 /* On a short screen the whole panel scrolls, under a room that stays put. */
 @media (max-height: 780px) and (min-width: 1001px) { #rooms { overflow: auto; } #drawer { flex: none; overflow: visible; } #sheet { position: sticky; top: 0; z-index: 1; } }
 @media (pointer: coarse) { #pads { display: flex; } #keys { display: none; } }
-@media (max-width: 600px) { #games div { flex-basis: 100%; } main { padding: 0; } #console { border-radius: 0; height: 100dvh; padding: 10px; margin: 0; box-shadow: none; } h1 { font-size: 26px; } nav { gap: 6px; } nav button { padding: 0 10px; font-size: 14px; } #editor { border-radius: 0; } }
-@media (max-height: 520px) and (pointer: coarse) { main { padding: 0; } #console { height: 100dvh; min-height: 0; position: relative; padding: 0; background: var(--glass); border-radius: 0; margin: 0; box-shadow: none; } header { position: absolute; right: 4px; top: 4px; z-index: 2; } h1, #full, #edit { display: none; } #pads { position: absolute; inset: auto 8px 8px; padding: 0; } .start { position: absolute; right: 8px; bottom: 120px; } #dpad i { background: #3b3539; } #dpad::after { background: #6d6468; } .start { background: #3b3539; } }
+@media (max-width: 600px) { #games div { flex-basis: 100%; } main { padding: 0; } #console { border-radius: 0; height: 100dvh; padding: 10px; margin: 0; box-shadow: none; } h1 { font-size: 26px; } nav { gap: 6px; } nav button { padding: 0 10px; font-size: 14px; } #pads { padding: 0 4px; } #editor { border-radius: 0; } }
+/* A phone on its side, or a folding one opened up: the game in the middle, with the pad and buttons on either side of it.
+   The sides are 150px wide, or less where that would make the game smaller than 342px. */
+@media (orientation: landscape) and (max-height: 700px) and (pointer: coarse) {
+  main { padding: 0; }
+  #console { max-width: none; height: 100dvh; min-height: 0; position: relative; padding: 0; background: var(--glass); border-radius: 0; margin: 0; box-shadow: none; }
+  #bezel { margin-inline: max(0px, min(150px, 50vw - 171px)); border-radius: 0; }
+  header { position: absolute; left: 8px; top: 8px; width: 134px; z-index: 2; }
+  h1, #edit { display: none; }
+  nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+  #console nav > * { padding: 0; font-size: 13px; text-align: center; }
+  #pads { position: absolute; inset: auto 8px 8px; padding: 0; pointer-events: none; }
+  #pads > * { pointer-events: auto; }
+  .start { position: absolute; right: 8px; bottom: 120px; background: #3b3539; }
+  #dpad i { background: #3b3539; }
+  #dpad::after { background: #6d6468; }
+}
+@media (max-height: 520px) and (orientation: portrait) and (pointer: coarse) { main { padding: 0; } #console { height: 100dvh; min-height: 0; position: relative; padding: 0; background: var(--glass); border-radius: 0; margin: 0; box-shadow: none; } header { position: absolute; right: 4px; top: 4px; z-index: 2; } h1, #full, #edit { display: none; } #pads { position: absolute; inset: auto 8px 8px; padding: 0; } .start { position: absolute; right: 8px; bottom: 120px; } #dpad i { background: #3b3539; } #dpad::after { background: #6d6468; } .start { background: #3b3539; } }

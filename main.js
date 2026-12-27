@@ -67,9 +67,11 @@ $('sound').onclick = () => {
   $('sound').textContent = m ? 'Sound: off' : 'Sound: on';
   if (!m) engine.audio.unlock();
 };
+// An iPhone only shows videos full screen, never a page. There, adding the page to the Home Screen does the same.
+$('full').hidden = !document.fullscreenEnabled;
 $('full').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
-  else $('console').requestFullscreen?.()?.catch(() => {});
+  else $('console').requestFullscreen().catch(() => {});
 };
 document.addEventListener('visibilitychange', () => { engine?.input.releaseAll(); engine?.audio.suspend(document.hidden || held); });
 

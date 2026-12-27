@@ -15,6 +15,14 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Raft | Comes ashore inside a rock in the next room, or sails off the map (0.5.0) | `raft: sails on through the next room to the land there`, `raft: stays at the dock if there is only rock at the other end`, `raft: stays at the dock if the sea has no other end` |
 | Finishing blow | The boss dies of something else, or can't be finished | `finisher: other blows don\'t end it, and the right one does` |
 | Finishing blow | The boss never gets up again | `finisher: left alone, the boss gets up with half its health` |
+| Boss phases | Start early, late or twice (0.6.0) | `phases: each starts once, at its health and not before`, `phases: hits one on another count once each` |
+| Boss phases | A strong blow skips a phase's script or helpers, or starts them after the fight is over | `phases: a blow past two of them starts both, in order`, `phases: a blow that ends the fight starts none of those left` |
+| Boss phases | Helpers don't guard, can't be reached, or leave the room clear too soon or never | `phases: helpers keep it safe until the last one falls, and all must fall for the room to be clear`, `phases: beating it with helpers left doesn\'t clear the room`, `phases: a leader takes its helpers down with it` |
+| Boss phases | Hurt while it should be safe | `phases: only hurt while exposed, starting safe` |
+| Boss phases | Stuck in a wall when it changes how it moves | `phases: can change how it moves, and it comes down off a wall to do it` |
+| Boss phases | A retry starts halfway, or a prize comes twice | `phases: falling starts the fight over, with its scripts`, `phases: leaving halfway starts the fight over, and the prize comes only once` |
+| Boss phases | The finishing blow is blocked, or getting up repeats a phase | `phases: with a finisher, being dropped starts all that are left, and rising goes back to none` |
+| Boss phases | The Workshop's example can't be finished | `phases: the Old Boiler in the Workshop can be beaten, with seed ` |
 | Rooms | The hero comes in at the wrong place, or bounces between warps | `rooms: walking off the edge comes in on the other side, and back`, `rooms: a warp leads there, and the hero doesn\'t bounce back` |
 | Rooms | Leaving halfway makes a room impossible to clear | `rooms: beaten enemies stay down next door, and an unfinished room can still be cleared` |
 | Locks | Takes a second key, or shuts again after a reload | `lock: takes one key, and stays open from both sides and after a reload` |

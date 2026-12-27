@@ -448,7 +448,7 @@ export class World {
       if (a.dead) continue;
       if (!this.freeze || !(a.enemy || a.type === 'shot')) this.updateActor(a);
       // Time stops for an enemy once it can be hit. Until then it comes up, lands or opens, or it could never be beaten.
-      else if (a.enemy && (a.hidden || a.z > 6 || a.guard?.(this))) this.updateActor(a, false);
+      else if (a.enemy && (a.hidden || a.z > 6 || a.shut(this))) this.updateActor(a, false);
       else if (a.inv) a.inv--; // still gets over a blow, or nothing could hit it twice
     }
     this.actors = this.actors.filter((a) => !a.dead);

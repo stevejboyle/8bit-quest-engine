@@ -8,9 +8,10 @@ include "yard.quest"
 include "annex.quest"
 include "sky.quest"
 include "codes.quest"
+include "foundry.quest"
 
 game "The Workshop"
-  engine 0.2
+  engine 0.6
   subtitle "One of everything"
   music title
   start hall 7 8 up
@@ -452,6 +453,7 @@ room hall
         say "Puzzles are on this floor. Foes are one room up, and bosses are in the two rows above that."
         say "The yard is outside, to the south. It has a raft, a maze and things to burn."
         say "The stairs down here on the left go to Fairlight, for night and weather."
+        say "The stairs up on the left go to the foundry, where a boss changes as you fight it."
         say "The stairs up on the right go to the back office: codes, terminals, evidence and a countdown."
       option "Nothing"
         say "Mind your fingers."
@@ -475,6 +477,8 @@ room hall
   stairs 4 9 -> green 7 8 up
   sign 13 4 "Down these stairs is the back office: codes, terminals, evidence and a countdown."
   stairs 13 2 -> office 3 9 up
+  sign 1 3 "Down these stairs is the foundry: a boss that changes as you wear it down."
+  stairs 2 2 -> boilerway 7 8 up
   warp 7 11 wide -> garden 7 3 down
 
 room crossing
