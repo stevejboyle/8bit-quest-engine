@@ -11,7 +11,7 @@ export class QuestError extends Error {
 
 const RAW = new Set(['art', 'sprite', 'layout']);  // blocks whose inner lines are pictures, not commands
 
-// Splits a line into tokens: {word}, {str}, and {key, value} for key=value.
+// Splits a line into tokens: {word}, {str}, and {key, value} for key=value. Each notes where it starts and ends in the line.
 export function tokens(text, at) {
   const out = [];
   const re = /\s*(?:\/\/.*$|([A-Za-z][\w-]*)=("(?:[^"\\]|\\.)*"|[^\s"]+)|"((?:[^"\\]|\\.)*)"|(->|<=|>=|!=|==|[()<>=+*/%-](?=\s|\(|\)|\d|\w|$)|[^\s"()]+|[()]))/y;
@@ -22,10 +22,11 @@ export function tokens(text, at) {
     re.lastIndex = i;
     const m = re.exec(text);
     if (!m) throw new QuestError(text.slice(i).includes('"') ? 'A quoted text is missing its closing quote mark.' : `I can't read "${text.slice(i).trim()}".`, at);
-    i = re.lastIndex;
-    if (m[1]) out.push({ key: m[1], value: m[2][0] === '"' ? un(m[2].slice(1, -1)) : m[2] });
-    else if (m[3] !== undefined) out.push({ str: un(m[3]) });
-    else if (m[4]) out.push({ word: m[4] });
+    const end = re.lastIndex, span = { from: i + /^\s*/.exec(m[0])[0].length, end };
+    i = end;
+    if (m[1]) out.push({ key: m[1], value: m[2][0] === '"' ? un(m[2].slice(1, -1)) : m[2], ...span });
+    else if (m[3] !== undefined) out.push({ str: un(m[3]), ...span });
+    else if (m[4]) out.push({ word: m[4], ...span });
   }
   return out;
 }

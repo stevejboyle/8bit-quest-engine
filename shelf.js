@@ -43,7 +43,7 @@ async function hand(name, bytes) {
   return name;
 }
 
-// `page` says what is playing and does the switching: { current(), play(game), unsaved(), save(), hold(), release(), title(), running() }
+// `page` says what is playing and does the switching: { current(), play(game), restart(), unsaved(), save(), hold(), release(), title(), running() }
 export function addShelf(page) {
   // Asks outside the Games panel, closing it again afterwards if it was closed.
   async function askAlone(...what) {
@@ -102,20 +102,20 @@ export function addShelf(page) {
       const row = el('li', ''), about = el('div', ''), saved = library.progress(g.id), changed = Object.keys(library.edits(g)).length;
       about.append(el('strong', g.id), el('small', [g.id === now && 'Playing now', saved ? minutes(saved) : 'No saved progress', changed && 'Script changed', g.replaces && 'Opened from a file'].filter(Boolean).join(' · ')));
       const button = (text, does, label) => { const b = el('button', text, { onclick: does }); b.setAttribute('aria-label', `${label || text}: ${g.id}`); return b; };
-      row.append(about, ...(g.id === now ? [] : [button('Play', () => play(g))]), button('Save as .qpkg', () => save(g), 'Save as .qpkg'), ...(g.builtIn ? [] : [button(g.replaces ? 'Restore' : 'Remove', () => remove(g))]));
+      row.append(about, g.id === now ? button('Restart', restart) : button('Play', () => play(g)), button('Save as .qpkg', () => save(g), 'Save as .qpkg'), ...(g.builtIn ? [] : [button(g.replaces ? 'Restore' : 'Remove', () => remove(g))]));
       return row;
     }));
     if (!await library.lasting() && games.some((g) => !g.builtIn)) tell('This browser won\'t keep opened games, so save anything you change and open it again next time.');
   }
 
   // Offers to save before leaving the game. Gives false to stay.
-  async function leave() {
+  async function leave(verb = 'switch') {
     const at = page.unsaved();
     if (at) {
       const pick = await ask(`You have unsaved progress in ${page.current().id}.${at === 'busy' ? ' It can\'t be saved in the middle of a scene.' : ''}`,
-        [...(at === 'busy' ? [] : [['Save it and switch', 'save']]), ['Switch without saving', 'go'], ['Stay here', null]]);
+        [...(at === 'busy' ? [] : [[`Save it and ${verb}`, 'save']]), [`${verb[0].toUpperCase()}${verb.slice(1)} without saving`, 'go'], ['Stay here', null]]);
       if (!pick) return false;
-      if (pick === 'save' && !page.save()) { tell('This browser would not let the game save, so nothing was switched.', true); return false; }
+      if (pick === 'save' && !page.save()) { tell('This browser would not let the game save, so you\'re still where you were.', true); return false; }
     }
     return true;
   }
@@ -124,6 +124,18 @@ export function addShelf(page) {
     if (!await leave()) return;
     panel.close();
     await page.play(g);
+    await settle();
+  }
+
+  // Back to the title screen of the same game. Saved progress stays, and Continue picks it up.
+  async function restart() {
+    if (page.unsaved()) {
+      page.hold();
+      if (!panel.open) { tell(''); await show(); panel.showModal(); }
+      if (!await leave('restart')) { if (!note.textContent) panel.close(); return; }
+    }
+    panel.close();
+    await page.restart();
     await settle();
   }
 
@@ -174,6 +186,7 @@ export function addShelf(page) {
   async function reveal() { page.hold(); tell(''); if (!panel.open) panel.showModal(); await check(); if (panel.open) await show(); }
 
   $('shelf-open').onclick = reveal;
+  $('restart').onclick = restart;
   $('shelf-close').onclick = () => panel.close();
   panel.addEventListener('close', () => { if (panel.open) return; /* already asking something else */ answer?.(null); page.release(); });
   $('pick').onclick = () => $('packs').click();

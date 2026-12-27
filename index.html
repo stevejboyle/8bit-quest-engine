@@ -15,7 +15,8 @@
       <h1>Lantern Hollow</h1>
       <nav>
         <button id="shelf-open" aria-haspopup="dialog">Games</button>
-        <button id="edit" aria-expanded="false" aria-controls="editor">Edit script</button>
+        <button id="restart" title="Back to the title screen">Restart</button>
+        <button id="edit" aria-expanded="false" aria-controls="editor">Edit</button>
         <button id="sound">Sound: on</button>
         <button id="full">Full screen</button>
       </nav>
@@ -29,12 +30,38 @@
     </div>
     <p id="keys"><span><kbd>Arrows</kbd> or <kbd>W A S D</kbd> move</span><span><kbd>Z</kbd> or <kbd>Space</kbd> A: sword, talk, open</span><span><kbd>X</kbd> B: use item</span><span><kbd>Enter</kbd> Start: pause and save</span></p>
   </div>
-  <section id="editor" hidden aria-label="Script editor">
+  <section id="editor" hidden aria-label="Editor">
     <div class="bar">
-      <label for="file">Script file</label><select id="file"></select>
-      <button id="run">Run</button><button id="copy">Copy</button><button id="undo">Undo my changes</button>
+      <button id="show-rooms" aria-pressed="true">Rooms</button><button id="show-script" aria-pressed="false">Script</button>
+      <span class="gap"></span><button id="run">Run</button>
     </div>
-    <textarea id="script" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Script"></textarea>
+    <div id="rooms">
+      <div class="bar">
+        <label for="room">Room</label><select id="room"></select>
+        <button id="room-undo">Undo</button><button id="room-redo">Redo</button><button id="room-try">Try this room</button>
+      </div>
+      <div id="sheet"><canvas id="plan" tabindex="0" aria-label="The room. Arrow keys move the marker, Space uses the brush, Shift and an arrow moves what is picked, Delete removes it."></canvas></div>
+      <p id="spot">&nbsp;</p>
+      <div class="bar">
+        <div class="bar" id="tools" role="group" aria-label="Brush"><button data-tool="pick">Move</button><button data-tool="paint">Paint</button><button data-tool="fill">Fill</button></div>
+        <span class="gap"></span>
+        <div class="bar" id="drawers" role="group" aria-label="What to show below"><button data-drawer="tiles">Ground</button><button data-drawer="things">Things</button><button data-drawer="enemies">Enemies</button><button data-drawer="map">Map</button></div>
+      </div>
+      <div id="drawer">
+        <form id="thing" hidden>
+          <div class="bar"><label id="which-label" for="which"></label><select id="which"></select><button type="button" id="thing-go">Go there</button><button type="button" id="thing-script">Show in script</button><button type="button" id="thing-remove">Remove</button></div>
+          <div class="bar"><input id="line" aria-label="Its line in the script" spellcheck="false" autocapitalize="off" autocomplete="off"><button id="line-ok">Change</button></div>
+        </form>
+        <div class="swatches" id="tiles"></div><div class="swatches" id="things"></div><div class="swatches" id="enemies"></div><div id="map"></div>
+      </div>
+    </div>
+    <div id="scripts" hidden>
+      <div class="bar">
+        <label for="file">Script file</label><select id="file"></select>
+        <button id="copy">Copy</button><button id="undo">Undo my changes</button>
+      </div>
+      <textarea id="script" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Script"></textarea>
+    </div>
     <pre id="report" role="status">Change something, then press Run (Ctrl or Cmd + Enter). You stay where you are in the game.</pre>
   </section>
 </main>
