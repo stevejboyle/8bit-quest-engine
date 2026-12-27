@@ -1,5 +1,6 @@
 // One virtual pad: up, down, left, right, a, b, start. Keyboard, gamepad and touch all feed it.
 // While a screen wants text (`typing`), the keyboard sends letters instead, and only the arrows still work as a pad.
+// If it only wants digits, the letter keys stay buttons too.
 export const KEYS = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   KeyZ: 'a', Space: 'a', KeyJ: 'a', KeyX: 'b', KeyK: 'b', Escape: 'b', Enter: 'start',
@@ -15,18 +16,20 @@ export class Input {
     this.now = new Set();
     this.repeat = {};
     this.onFirst = null;
-    this.typing = false;      // set by the engine, from the screen on top
+    this.typing = false;      // 'text', 'digits' or false. Set by the engine, from the screen on top
+    this.keyboard = false;    // whether the last thing pressed was a key, so hints can name the right one
     this.typed = []; this.typedNext = [];    // letters, 'Enter', 'Backspace' and 'Escape' for this step, and for the next
     this.point = null; this.pointNext = null; // where the game screen was clicked or tapped, in its own pixels
   }
 
   attach(target) {
     target.addEventListener('keydown', (e) => {
-      const b = KEYS[e.code], text = this.typing && !e.code.startsWith('Arrow');
+      const b = KEYS[e.code], text = this.typing && !e.code.startsWith('Arrow') && !(this.typing === 'digits' && /^[^\d]$/.test(e.key));
       if (text ? !this.isText(e) : !b || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.closest?.('textarea, input, select, dialog')) return;
       if (e.target.closest?.('button, a') && (e.code === 'Space' || e.code === 'Enter')) return;
       e.preventDefault();
+      this.keyboard = true;
       if (text) { this.onFirst?.(); if (!e.repeat || e.key === 'Backspace') this.typedNext.push(e.key); return; }
       if (!e.repeat) this.press(b, e.code);
     });
@@ -43,6 +46,7 @@ export class Input {
 
   press(b, source) {
     this.onFirst?.();
+    if (/pad|touch/.test(source)) this.keyboard = false;
     const set = (this.sources[b] ||= new Set());
     if (!set.size) {
       this.queued.add(b);

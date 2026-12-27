@@ -342,7 +342,7 @@ For games with something to work out. Each is separate, so use only the ones you
 
 It asks once. For three tries, put it under `repeat 3`, with a `stop` at the end of each `answer` and of `leave`.
 
-On a keyboard the player just types, then presses Enter. Escape leaves. With a gamepad or the touch buttons they pick letters on the screen, and they can also click or tap them. If the game has evidence, a CLUES button opens it there.
+On a keyboard the player just types, then presses Enter. Escape leaves, and with `digits=` so does X, once the blanks are empty. With a gamepad or the touch buttons they pick letters on the screen, and they can also click or tap them. If the game has evidence, a CLUES button opens it there.
 
 ### Terminals
 

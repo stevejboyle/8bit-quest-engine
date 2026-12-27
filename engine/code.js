@@ -28,7 +28,7 @@ export class CodeEntry extends Prompt {
     this.at = keys[0][0];
     this.steered = false;   // whether the player last moved the marker, rather than typed
   }
-  get typing() { return !this.book; }
+  get typing() { return !this.book && (this.digits ? 'digits' : 'text'); }
 
   add(ch) {
     if (ch === ' ' && this.blanks) return; // it would use up a blank for nothing
@@ -88,6 +88,8 @@ export class CodeEntry extends Prompt {
       if (on) g.rect(k.x - w / 2 - 3, k.y - 2, w + 5, 12, 0x20);
       g.text(k.label, k.x - w / 2, k.y, on ? 0x0f : k.act ? 0x21 : 0x20);
     }
-    g.center(this.text ? 'B erase   START done' : 'B leave', 218, 0x10);
+    // A keyboard's B and START are letters or Enter here, so name the keys themselves.
+    const hint = e.input.keyboard ? ['ESC leave', '   ENTER done'] : [this.text ? 'B erase' : 'B leave', '   START done'];
+    g.center(hint[0] + (this.text ? hint[1] : ''), 218, 0x10);
   }
 }
