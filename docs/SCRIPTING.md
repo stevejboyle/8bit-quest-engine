@@ -236,6 +236,8 @@ Any of these can also take:
 
 `clear`, `switch` and your own signals fire once for each room and are remembered. If something in the room waits on `clear`, its enemies stay gone afterwards.
 
+A win always counts. If the hero falls, or leaves the room, in the same instant as the last enemy, that enemy's `on defeat` and the room's `on clear` run first.
+
 ## Time and weather
 
 A game has no clock unless you add one to its game block:

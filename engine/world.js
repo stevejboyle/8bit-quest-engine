@@ -426,7 +426,7 @@ export class World {
 
   heal(n) { return heal(this.state, n); }
   // Takes half hearts, unless developer mode is on. `least` is where it stops.
-  lose(n, least = 0) { if (!this.engine.dev) this.state.hp = Math.max(least, this.state.hp - n); }
+  lose(n, least = 0) { if (!this.engine.dev && this.state.hp > least) this.state.hp = Math.max(least, this.state.hp - n); }
 
   // ---- each step ----
   warpUnderPlayer() {
@@ -442,6 +442,7 @@ export class World {
     if (this.slide) { if (++this.slide.n >= SLIDE) this.slide = null; return; }
     if (this.busy) return;
     if (this.queue.length) { this.run(this.queue.shift()); return; }
+    if (this.state.hp <= 0) { this.fall(); return; }
     this.state.frames++;
     this.notices.update(this);
     if (this.countDown()) return;
@@ -452,9 +453,15 @@ export class World {
     this.player.update(e.input);
     if (this.busy) return;
     if (this.freeze) this.freeze--;
-    for (const a of [...this.actors]) if (!a.dead && !(this.freeze && (a.enemy || a.type === 'shot'))) this.updateActor(a);
+    for (const a of [...this.actors]) {
+      if (a.dead) continue;
+      if (!this.freeze || !(a.enemy || a.type === 'shot')) this.updateActor(a);
+      else if (a.inv) a.inv--; // still gets over a blow, or nothing could hit it twice
+    }
     this.actors = this.actors.filter((a) => !a.dead);
     if (this.hadEnemies && !this.foes().length) { this.hadEnemies = false; this.emit('clear'); }
+    // A win counts even if the hero falls or leaves in the same step. Its scripts run first, because falling or leaving clears the queue.
+    if (this.busy || this.queue.length) return;
     if (this.state.hp <= 0) { this.fall(); return; }
 
     this.checkSteps();
