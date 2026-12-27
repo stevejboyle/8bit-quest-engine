@@ -2,6 +2,7 @@
 // Walking off an edge slides to the next room. Positions are always relative to the current room.
 import { TILE, W, H } from './gfx.js';
 import { DIRS } from './input.js';
+import { chance } from './luck.js';
 import { UI } from './ui.js';
 import { actorTypes } from './registry.js';
 import './actors.js';
@@ -352,17 +353,17 @@ export class World {
   someTile(test) {
     const all = [];
     for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) if (test(this.tile(x, y), x, y)) all.push([x, y]);
-    return all.length ? all[Math.floor(Math.random() * all.length)] : null;
+    return all.length ? all[Math.floor(chance() * all.length)] : null;
   }
 
   drop(x, y, table) {
     if (this.tile(Math.floor((x + 8) / TILE), Math.floor((y + 8) / TILE))?.solid) return;
-    let r = Math.random();
-    for (const [what, chance] of Object.entries(table || {})) {
+    let r = chance();
+    for (const [what, odds] of Object.entries(table || {})) {
       // Tools only drop once the hero has found their first one.
       if (this.game.items[what].equip && !this.flag(`got/${what}`)) continue;
-      if (r < chance) { this.spawn({ type: 'pickup', item: what, px: x, py: y, life: 480 }); return; }
-      r -= chance;
+      if (r < odds) { this.spawn({ type: 'pickup', item: what, px: x, py: y, life: 480 }); return; }
+      r -= odds;
     }
   }
 

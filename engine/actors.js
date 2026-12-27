@@ -11,6 +11,7 @@
 import { TILE } from './gfx.js';
 import { defineActor } from './registry.js';
 import { DIRS } from './input.js';
+import { chance } from './luck.js';
 import { overlap } from './world.js';
 import { OPPOSITE } from './player.js';
 import { keysHeld, addKeys, noRoomFor } from './state.js';
@@ -32,8 +33,8 @@ defineActor('npc', {
     if (this.walk > 0) {
       const [dx, dy] = DIRS[this.dir];
       if (!w.move(this, dx * 0.5, dy * 0.5)) this.walk = 0; else this.walk--;
-    } else if (Math.random() < 0.012) {
-      const d = Object.keys(DIRS)[Math.floor(Math.random() * 4)], [dx, dy] = DIRS[d];
+    } else if (chance() < 0.012) {
+      const d = Object.keys(DIRS)[Math.floor(chance() * 4)], [dx, dy] = DIRS[d];
       this.dir = d;
       if (Math.abs(this.x + dx * TILE - this.home[0]) <= this.roam * TILE && Math.abs(this.y + dy * TILE - this.home[1]) <= this.roam * TILE) this.walk = 32;
     }

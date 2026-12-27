@@ -2,10 +2,11 @@
 import { library, same, moveIn } from './library.js';
 import { sync } from './sync.js';
 import { readPack, writePack, titleOf, fileName, PackError } from './quest/pack.js';
-import { tooOld } from './quest/version.js';
+import { VERSION, tooOld } from './quest/version.js';
 
 const $ = (id) => document.getElementById(id);
 const panel = $('library'), list = $('games'), note = $('note'), question = $('question');
+$('version').textContent = `Engine ${VERSION}`;
 
 function el(tag, text, props = {}) { const e = Object.assign(document.createElement(tag), props); e.textContent = text; return e; }
 function tell(text, bad) { note.textContent = text; note.className = bad ? 'bad' : ''; }
