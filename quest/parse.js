@@ -1,5 +1,6 @@
 import { keysHeld } from '../engine/state.js';
 import { WEATHERS, hourOf, dayOf, isNight, weatherOn } from '../engine/sky.js';
+import { secondsLeft } from '../engine/countdown.js';
 
 // Reads a .quest file into a tree of lines, using indentation. Knows nothing about games.
 export class QuestError extends Error {
@@ -104,6 +105,13 @@ export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
       (uses.quests ||= []).push(id);
       return (s) => +(s.journal[id] === want);
     }
+    // `clue NAME` is true once it's been found. `countdown left` is the seconds left, or 0 if none is running.
+    if (w === 'clue' && /^[A-Za-z]/.test(peek() ?? '') && !['and', 'or'].includes(peek())) {
+      const id = next().word;
+      (uses.clues ||= []).push(id);
+      return (s) => +!!s.clues[id];
+    }
+    if (w === 'countdown' && peek() === 'left') { next(); return secondsLeft; }
     if (!/^[A-Za-z]\w*$/.test(w)) fail(`I don't understand "${w}" here.`);
     uses.vars.push(w);
     return (s) => s.vars[w] || 0;

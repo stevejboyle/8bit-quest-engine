@@ -1,0 +1,190 @@
+// The back office: codes to type, terminals to read, evidence to keep, and a countdown.
+// The way through: read the mail, open the door with the PIN, find the odd line in the log, then crack the safe before time runs out.
+
+map backoffice "The Back Office" music=hollow
+  row office records
+
+palette screen 0F 10 2A
+sprite computer mirror
+  .1111111
+  .1222222
+  .1233333
+  .1232222
+  .1233333
+  .1233222
+  .1233333
+  .1222222
+  .1111111
+  .....111
+  ..111111
+  ..122222
+  ..121212
+  ..122222
+  ..111111
+  ........
+sprite keypad mirror
+  ........
+  ..111111
+  ..122222
+  ..123333
+  ..123333
+  ..122222
+  ..121221
+  ..122222
+  ..121221
+  ..122222
+  ..121221
+  ..122222
+  ..121221
+  ..122222
+  ..111111
+  ........
+
+clue doorpin "The new door PIN"
+  note "The PIN is the year Tinker opened the Workshop."
+  note "The plaque in the office says 1986." when read_plaque
+clue nightvisit "Someone was in at night"
+  note "MOTH opened the safe at 3 AM. Nobody called Moth works here."
+clue torn "A torn note"
+  note "MBOUFSO\n\nBelow it, in pencil:\n  B is really A\n  C is really B"
+
+terminal mail "MAIL"
+  "FROM  Tinker"
+  "TO    Everyone"
+  "RE    The records room"
+  ""
+  "Someone has been in there at night, so I changed the door PIN. It's the year I opened this place."
+  ""
+  "If you've forgotten, shame on you. It's on the plaque."
+  ""
+  "Whoever it is, they will be in the door log on the computer in the records room. I haven't had time to look."
+  ""
+  "And please stop leaving tea on the keypad."
+  ""
+  "- T."
+
+// The line to pick has an id. Everything else on here is a wrong answer.
+terminal doorlog "RECORDS ROOM DOOR LOG"
+  "MON 08:58  TINKER   IN"
+  "MON 09:20  QUILL    IN"
+  "MON 09:31  QUILL    OUT"
+  "MON 17:05  TINKER   OUT"
+  "TUE 09:02  TINKER   IN"
+  "TUE 11:47  NIB      IN"
+  "TUE 11:49  NIB      OUT"
+  "TUE 17:01  TINKER   OUT"
+  "WED 08:55  TINKER   IN"
+  "WED 14:10  WICK     IN"
+  "WED 14:32  WICK     OUT"
+  "WED 17:03  TINKER   OUT"
+  "THU 03:12  MOTH     IN" id=intruder
+  "THU 03:19  MOTH     OUT" id=leaving
+  "THU 09:00  TINKER   IN"
+  "THU 10:15  QUILL    IN"
+  "THU 10:40  QUILL    OUT"
+  "THU 17:04  TINKER   OUT"
+  "FRI 08:59  TINKER   IN"
+  "FRI 13:22  NIB      IN"
+  "FRI 13:23  NIB      OUT"
+  "FRI 17:00  TINKER   OUT"
+
+// What happens at zero is a scene, so it still works after saving and coming back.
+scene safe_alarm
+  sound blast
+  shake 40
+  narrate "The safe locks itself, and something scoops you up."
+  warp office 7 8 down
+
+scene spot_moth
+  narrate "Moth? Nobody called Moth works here."
+  set found_moth
+  clue nightvisit
+
+room office
+  art
+    ################
+    #BBBB______BBBB#
+    #______________#
+    #______________#
+    #______________#
+    #_______________
+    #_______________
+    #______________#
+    #______________#
+    #______________#
+    #______________#
+    ################
+  stairs 3 10 -> hall 13 3 down
+  sign 5 9 "Read the mail first. Clues you find are kept: press START, then UP until you reach Evidence."
+  sign 5 3 sprite=computer palette=screen id=mailbox
+    terminal mail
+    clue doorpin
+  sign 9 3 id=plaque
+    narrate "THE WORKSHOP. Opened 1986 by Tinker, who is still tidying up."
+    set read_plaque
+  sign 14 4 sprite=keypad palette=screen id=doorpad
+    if door_open
+      narrate "The light is green."
+      stop
+    code "Records room. Enter the PIN." digits=4
+      answer "1986"
+        sound unlock
+        set door_open
+        signal dooropen
+      wrong
+        sound deny
+        narrate "The light stays red."
+  shutter 15 5 opens=dooropen
+  shutter 15 6 opens=dooropen
+
+room records
+  art
+    ################
+    #BBBBBBBBBBBBBB#
+    #______________#
+    #______________#
+    #______________#
+    _______________#
+    _______________#
+    #______________#
+    #______________#
+    #______________#
+    #______________#
+    ################
+  sign 4 3 sprite=computer palette=screen id=logbook
+    if found_moth
+      terminal doorlog
+      stop
+    narrate "Pick out the line that doesn't fit."
+    terminal doorlog
+      pick intruder
+        run spot_moth
+      pick leaving
+        run spot_moth
+      wrong
+        narrate "No, that looks like an ordinary day."
+  sign 8 9 id=scrap
+    narrate "A torn note, dropped in a hurry. MBOUFSO, it says, with a hint in pencil."
+    clue torn
+  sign 11 3 sprite=keypad palette=screen id=safe
+    if safe_open
+      narrate "Empty, now."
+      stop
+    if countdown left == 0
+      narrate "Touching the safe sets off its alarm. You have 60 seconds. It keeps counting while you type, and even while you check your clues."
+      countdown 60 "ALARM" then safe_alarm
+    // Three tries, unless the player gets it or leaves.
+    repeat 3
+      code "The safe wants a word." length=7
+        answer "LANTERN"
+          set safe_open
+          sound secret
+          narrate "It opens, with {countdown left} seconds left."
+          countdown stop
+          give coin 50
+          stop
+        wrong
+          sound deny
+        leave
+          stop
+    narrate "Three wrong words. Step back and think."

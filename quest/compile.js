@@ -10,10 +10,12 @@ import { DIRS } from '../engine/input.js';
 import { tools } from '../engine/tools.js';
 import { WEATHERS } from '../engine/sky.js';
 import { NOTE_WIDTH, TITLE_WIDTH } from '../engine/journal.js';
-import { wrap } from '../engine/ui.js';
+import { CLUE_LINES } from '../engine/evidence.js';
+import { HEADING_WIDTH } from '../engine/terminal.js';
+import { wrap, fold } from '../engine/ui.js';
 
 const COLS = 16, ROWS = 12;
-const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'layout', 'room', 'scene', 'quest'];
+const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'layout', 'room', 'scene', 'quest', 'clue', 'terminal'];
 const CHANNELS = ['lead', 'harmony', 'bass', 'drums'];
 // How each kind of item works. Those in `tools` go on the B button. The rest work by being owned or picked up.
 const ITEM_USES = ['coins', 'key', 'heart', 'heal', 'freeze', 'map', 'compass', 'sword', 'shield', 'armor', 'raft', 'ladder', 'glove', 'masterkey', ...Object.keys(tools), 'keepsake'];
@@ -82,8 +84,8 @@ export function compile(files) {
   }
   if (!gameNode) throw new QuestError('There is no "game" block. Add one, such as: game "My Quest"');
 
-  const game = { title: '', sprites: {}, palettes: {}, tiles: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {}, quests: {} };
-  const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [], changed = new Set(), begun = new Set();
+  const game = { title: '', sprites: {}, palettes: {}, tiles: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {}, quests: {}, clues: {}, terminals: {} };
+  const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [], changed = new Set(), begun = new Set(), clued = new Set();
   let here = null; // the room being read
 
   const ctx = {
@@ -91,10 +93,11 @@ export function compile(files) {
     get clock() { return game.clock; },
     // Reads a condition. `live` means it can change while the hero stands there, as the hour or weather turns.
     condition(toks, n) {
-      const uses = { items: [], vars: [], maps: [], quests: [], game, max: (id) => game.items[id].max }, test = parseExpr(toks, n.at, uses);
+      const uses = { items: [], vars: [], maps: [], quests: [], clues: [], game, max: (id) => game.items[id].max }, test = parseExpr(toks, n.at, uses);
       uses.items.forEach((id) => ctx.need('item', id, n));
       uses.maps.forEach((id) => ctx.need('map', id, n));
       uses.quests.forEach((id) => ctx.need('quest', id, n));
+      uses.clues.forEach((id) => ctx.need('clue', id, n));
       uses.vars.forEach((v) => ctx.readsVar(v, n));
       return { test, live: !!uses.sky && !uses.luck };
     },
@@ -109,6 +112,11 @@ export function compile(files) {
     readsVar(v, n) { if (!reads.has(v)) reads.set(v, n); },
     writesVar(v) { writes.add(v); },
     begins(quest) { begun.add(quest); },
+    finds(clue) { clued.add(clue); },
+    needLine(terminal, id, n) {
+      const named = nodes.terminal.get(terminal).children.flatMap((c) => c.tokens.filter((t) => t.key === 'id').map((t) => t.value));
+      if (!named.includes(id)) fail(n, `No line of the terminal "${terminal}" has id=${id}.${guess(id, named)}`);
+    },
     checkText(text, n) {
       for (const ch of text) if (ch !== '\n' && !hasGlyph(ch) && !'{}'.includes(ch)) fail(n, `The game font has no "${ch}".${'\u2018\u2019\u201c\u201d'.includes(ch) ? ' Use straight quotes.' : '\u2013\u2014'.includes(ch) ? ' Use a plain - instead.' : ''}`);
     },
@@ -342,19 +350,49 @@ export function compile(files) {
 
   for (const [id, n] of nodes.scene) game.scenes[id] = compileBlock(n.children, ctx);
 
-  // ---- the journal ----
-  for (const [id, n] of nodes.quest) {
-    const { texts: [title] } = line(n, { skip: 2 });
-    if (!title || title.length > TITLE_WIDTH) fail(n, `Give the quest a title of ${TITLE_WIDTH} letters or fewer: quest ${id} "The lost cat"`);
+  // ---- the journal and the evidence ----
+  // The `note "Text" when CONDITION` lines of a quest or a clue.
+  function notesOf(n, tooLong) {
     const notes = [];
     children(n, { note: (c) => {
       const cut = c.tokens.findIndex((t) => t.word === 'when'), said = cut < 0 ? c.tokens.slice(1) : c.tokens.slice(1, cut);
       if (said.length !== 1 || said[0].str === undefined) fail(c, 'Write it as: note "What to do"  or  note "What to do" when CONDITION');
-      if (wrap(said[0].str, NOTE_WIDTH).length > 6) fail(c, 'This note is too long for the journal. Keep it to about 140 letters.');
+      tooLong(said[0].str, c);
       notes.push({ text: fill(said[0].str, c, ctx), when: cut < 0 ? null : ctx.condition(c.tokens.slice(cut + 1), c).test });
     } });
+    return notes;
+  }
+  for (const [id, n] of nodes.quest) {
+    const { texts: [title] } = line(n, { skip: 2 });
+    if (!title || title.length > TITLE_WIDTH) fail(n, `Give the quest a title of ${TITLE_WIDTH} letters or fewer: quest ${id} "The lost cat"`);
+    const notes = notesOf(n, (text, c) => { if (wrap(text, NOTE_WIDTH).length > 6) fail(c, 'This note is too long for the journal. Keep it to about 140 letters.'); });
     if (!notes.length) fail(n, 'Say what there is to do, on a line underneath: note "Look by the pond."');
     game.quests[id] = { id, title, notes };
+  }
+  for (const [id, n] of nodes.clue) {
+    const { texts: [title] } = line(n, { skip: 2 });
+    if (!title || title.length > NOTE_WIDTH) fail(n, `Give the clue a title of ${NOTE_WIDTH} letters or fewer: clue ${id} "A torn receipt"`);
+    const notes = notesOf(n, (text, c) => { if (fold(text, NOTE_WIDTH).length > CLUE_LINES) fail(c, `This note is too long for one page. Keep it to ${CLUE_LINES} lines of ${NOTE_WIDTH} letters, or split it into two notes.`); });
+    if (!notes.length) fail(n, 'Say what the clue tells the hero, on a line underneath: note "Two coffees, 3 AM."');
+    game.clues[id] = { id, title, notes };
+  }
+
+  // ---- terminals ----
+  for (const [id, n] of nodes.terminal) {
+    const { texts: [title] } = line(n, { skip: 2 }), named = new Set();
+    if (!title || title.length > HEADING_WIDTH) fail(n, `Give the terminal a heading of ${HEADING_WIDTH} letters or fewer: terminal ${id} "Door log"`);
+    const lines = n.children.map((c) => {
+      if (c.tokens[0]?.str === undefined) fail(c, 'Each line of a terminal is text in quotes, such as: "02:14 anna in"');
+      const l = line(c, { opts: ['id'], skip: 0 });
+      if (l.texts.length > 1 || l.words.length) fail(c, 'After the text you can only add id=NAME and when CONDITION.');
+      if (c.children.length) fail(c.children[0], 'Nothing can go under a line of a terminal. What happens goes under the "terminal" command that opens it.');
+      if (l.opt.id && !l.texts[0].trim()) fail(c, 'An empty line can\'t be picked, so it can\'t have an id.');
+      if (named.has(l.opt.id)) fail(c, `There is already a line with id=${l.opt.id} here.`);
+      if (l.opt.id) named.add(l.opt.id);
+      return { id: l.opt.id, text: fill(l.texts[0], c, ctx), when: l.when };
+    });
+    if (!lines.length) fail(n, 'This terminal is empty. Put its lines underneath, each in quotes.');
+    game.terminals[id] = { id, title, lines };
   }
 
   // ---- room layouts ----
@@ -597,6 +635,7 @@ export function compile(files) {
   for (const [id, n] of wantIds) if (!ids.has(id)) fail(n, `Nothing has id=${id}.${guess(id, ids)}`);
   for (const [v, n] of reads) if (!writes.has(v)) warn(n, `"${v}" is checked but never set.${guess(v, writes) || (v in CLOCK_WORDS ? ' For the time of day, add a clock line to the game block.' : '')}`);
   for (const [id, n] of nodes.quest) if (!begun.has(id)) warn(n, `Nothing starts the quest "${id}". Where the hero is asked to do it, add: quest ${id}`);
+  for (const [id, n] of nodes.clue) if (!clued.has(id)) warn(n, `Nothing finds the clue "${id}". Where the hero comes across it, add: clue ${id}`);
   for (const [id, room] of Object.entries(game.rooms)) {
     if (!game.spots[id]) warn(nodes.room.get(id), `The room "${id}" isn't placed in any map.`);
     for (const a of room.actors) {

@@ -448,17 +448,17 @@ test('a full journal runs over several pages and loses nothing', () => {
   assert.equal(pages.flat().length, 12);
 });
 
-test('up goes round the pause pages, and only a game with quests has a journal', async () => {
+test('up goes round the pause pages, and only a game with quests or clues has pages for them', async () => {
   const { addScreens } = await import('../engine/screens.js');
   const tour = (g) => {
     const e = { ...fakeEngine(), god: false }, game = addScreens(e, g, { read: () => null, write: () => true });
     const pause = game.pauseScene(new World(e, game, newState(game.start()))), seen = [];
     e.input = { tapped: (b) => b === 'up', pressed: () => false };
-    for (let i = 0; i < 4; i++) { seen.push(pause.page); pause.update(e); }
+    for (let i = 0; i < 5; i++) { seen.push(pause.page); pause.update(e); }
     return seen.join();
   };
-  assert.equal(tour(journal().game), 'items,map,journal,items');
-  assert.equal(tour(compile(files).game), 'items,map,items,map');
+  assert.equal(tour(journal().game), 'items,map,journal,evidence,items');
+  assert.equal(tour(compile(files).game), 'items,map,items,map,items');
 });
 
 for (const [name, a, b, want] of [
@@ -469,4 +469,194 @@ for (const [name, a, b, want] of [
 ]) test(`explains ${name}`, () => assert.throws(() => journal((s) => { assert.ok(s.includes(a)); return s.replace(a, b); }), want));
 test('warns about a quest nothing starts', () => {
   assert.match(journal((s) => s + 'quest nap "Nap"\n  note "Sleep."\n').warnings.join(), /Nothing starts the quest "nap"/);
+});
+
+// ---- codes, terminals, evidence and countdowns ----
+const { Engine } = await import('../engine/engine.js');
+const { addScreens: screensFor } = await import('../engine/screens.js');
+const { evidencePages } = await import('../engine/evidence.js');
+const { upgrade } = await import('../engine/state.js');
+const PUZZLES = `
+clue note1 "A note"
+  note "one\\n  two   three"
+  note "The end." when solved
+clue note2 "Another"
+  note "Hm."
+terminal log "LOG"
+  "a  1"
+  ""
+  "b  2" id=odd
+  "c  {coins}"
+  "hidden" when solved
+scene late
+  set late = late + 1
+scene inner
+  code "Word?"
+    answer "GREY" "gr ay"
+      set solved
+    wrong
+      set wrongs = wrongs + 1
+    leave
+      set left
+scene pin
+  set pin = 42
+  code "PIN?" digits=4
+    answer "{pin}"
+      set solved
+scene wordy
+  run inner
+  set after
+scene look
+  terminal log
+    pick odd
+      set solved
+    wrong
+      set wrongs = wrongs + 1
+    leave
+      set left
+scene readit
+  terminal log
+  set after
+scene hurry
+  countdown 2 "Trace" then late
+`;
+// The real engine and controls, with nothing to draw on. It stands in an empty room and `play` runs one scene of the script.
+function puzzle(change = (s) => s) {
+  const { game, warnings } = compile({ ...workshop, 'main.quest': workshop['main.quest'] + change(PUZZLES) });
+  globalThis.document ??= { hidden: false };
+  const e = new Engine({ getContext: () => ({}) }, { sprites: {}, palettes: {}, songs: {}, sfx: {} }), keys = {};
+  e.audio.play = () => {}; e.audio.effect = () => {};
+  e.input.attach({ addEventListener: (type, f) => { keys[type] = f; } });
+  screensFor(e, game, { read: () => null, write: () => true }); game.install();
+  const w = game.play({ ...newState(game.start()), at: { ...game.spots.campsite, x: 9, y: 5 } });
+  const settle = () => new Promise((done) => { setImmediate(done); });
+  const t = {
+    e, w, game, warnings, get vars() { return w.state.vars; },
+    async steps(n = 1) { for (let i = 0; i < n; i++) { e.step(); await settle(); } },
+    async play(name) { w.queue = [() => game.scenes[name](w)]; await t.steps(2); },
+    async key(...list) { for (const key of list) { const ev = { key, code: { ' ': 'Space', Enter: 'Enter', Escape: 'Escape' }[key] || (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key), target: {}, preventDefault() {} }; keys.keydown(ev); keys.keyup(ev); await t.steps(); } },
+    async pad(...list) { for (const b of list) { e.input.press(b, 'pad2'); e.input.release(b, 'pad2'); await t.steps(); } },
+  };
+  return t;
+}
+
+test('a code can be typed on a keyboard, whatever the capitals and spaces', async () => {
+  const t = puzzle();
+  assert.deepEqual(t.warnings.filter((w) => !/"note[12]"/.test(w)), []);
+  await t.play('inner');
+  // Letters that are buttons elsewhere, such as Z, X, W and A, are only letters here.
+  await t.key('z', 'x', 'w', 'a'); assert.equal(t.e.top.text, 'ZXWA');
+  await t.key('Backspace', 'Backspace', 'Backspace', 'Backspace', 'g', 'R', ' ', 'e', 'y', '#'); assert.equal(t.e.top.text, 'GR EY');
+  await t.key('Enter'); await t.steps(2);
+  assert.deepEqual([t.vars.solved, t.w.busy, t.e.top === t.w], [1, false, true]);
+  // The keyboard is a pad again afterwards.
+  await t.key('Enter'); assert.equal(t.e.top.page, 'items');
+});
+
+test('a code can be entered with a gamepad, and with a click', async () => {
+  const t = puzzle();
+  await t.play('pin');
+  await t.pad('down', 'a', 'up', 'right', 'a'); assert.equal(t.e.top.text, '42');
+  await t.pad('b'); assert.equal(t.e.top.text, '4');
+  const two = t.e.top.keys.flat().find((k) => k.ch === '2'), done = t.e.top.keys.flat().find((k) => k.label === 'DONE');
+  for (const k of [two, done]) { t.e.input.touch(k.x + 3, k.y + 5); await t.steps(); }
+  await t.steps();
+  assert.equal(t.vars.solved, 1); // 42 is 0042
+});
+
+test('wrong and leave each have their say, and arrows then Enter press the marked key', async () => {
+  const t = puzzle();
+  await t.play('inner'); await t.key('n', 'o', 'Enter'); await t.steps(2); assert.equal(t.vars.wrongs, 1);
+  await t.play('inner'); await t.key('Enter'); assert.ok(t.e.top.prompt); // nothing typed yet
+  await t.key('ArrowRight', 'Enter'); assert.equal(t.e.top.text, 'B');
+  await t.key('Escape'); await t.steps(2);
+  assert.deepEqual([t.vars.left, t.vars.wrongs, t.e.top === t.w], [1, 1, true]);
+});
+
+test('a terminal stays open after a wrong line, and closes on the right one', async () => {
+  const t = puzzle();
+  await t.play('look');
+  const screen = t.e.top;
+  assert.deepEqual(screen.rows.map((r) => r.text), ['a  1', '', 'b  2', 'c  0']);
+  await t.pad('a'); await t.steps(2); assert.deepEqual([t.vars.wrongs, t.e.top === screen], [1, true]);
+  await t.pad('down', 'a'); await t.steps(2);
+  assert.deepEqual([t.vars.solved, t.vars.wrongs, t.e.top === t.w], [1, 1, true]);
+  await t.play('look'); assert.equal(t.e.top.rows.length, 5);
+  await t.pad('b'); await t.steps(2); assert.equal(t.vars.left, 1);
+});
+
+test('a long terminal scrolls to its end and no further', async () => {
+  const t = puzzle((s) => s.replace('  "a  1"\n', '  "a  1"\n'.repeat(40)));
+  await t.play('readit');
+  for (let i = 0; i < 60; i++) await t.pad('down');
+  const s = t.e.top; assert.equal(s.first, s.rows.length - 17);
+  await t.pad('up'); assert.equal(s.first, s.rows.length - 18);
+  await t.pad('a'); assert.equal(t.e.top, s);
+  await t.pad('a'); await t.steps(2); assert.deepEqual([t.vars.after, t.e.top === t.w], [1, true]);
+});
+
+test('evidence keeps the words as laid out, newest first, and opens from a code', async () => {
+  const t = puzzle(), { state } = t.w;
+  t.w.clue('note1'); t.w.clue('note2', true); t.w.clue('note1');
+  assert.deepEqual(t.w.notices.list.map((n) => n.head), ['New evidence']);
+  const lines = () => evidencePages(t.game, state).flat().map((c) => [c.title, ...c.lines]);
+  assert.deepEqual(lines(), [['Another', 'Hm.'], ['A note', 'one', '  two   three']]);
+  state.vars.solved = 1; assert.equal(lines()[1].at(-1), 'The end.');
+  await t.play('inner'); await t.key('ArrowUp', 'ArrowRight', 'Enter');
+  const s = t.e.top; assert.ok(s.book);
+  await t.key('q'); assert.equal(s.text, '');
+  await t.key('Enter'); assert.equal(s.book, null); await t.steps();
+  await t.key('q'); assert.equal(s.text, 'Q');
+});
+
+test('an old save opens with no evidence, and a clue the script lost is skipped', () => {
+  const { clues: _, ...old } = newState({});
+  assert.deepEqual(upgrade(old).clues, {});
+  assert.deepEqual(evidencePages(puzzle().game, { ...newState({}), clues: { gone: true } }), [[]]);
+});
+
+test('a countdown runs its scene once at zero, and holds on the pause screen', async () => {
+  const t = puzzle();
+  await t.play('hurry'); await t.steps(60);
+  await t.pad('start');
+  const { left } = t.w.state.countdown;
+  await t.steps(50); assert.equal(t.w.state.countdown.left, left);
+  await t.pad('start'); await t.steps(200);
+  assert.deepEqual([t.vars.late, t.w.state.countdown], [1, undefined]);
+});
+
+test('a countdown that ends during a code or terminal closes it and skips the rest of the script', async () => {
+  for (const name of ['wordy', 'readit', 'look']) {
+    const t = puzzle();
+    await t.play('hurry'); await t.play(name); assert.ok(t.e.top.prompt);
+    await t.steps(60); assert.ok(t.e.top.prompt, name);
+    await t.steps(120);
+    assert.deepEqual([t.vars, t.e.top === t.w, t.w.busy, t.w.cut], [{ late: 1 }, true, false, false], name);
+  }
+});
+
+test('a countdown survives a save, and starts again after a fall', async () => {
+  const t = puzzle();
+  await t.play('hurry'); await t.steps(50);
+  const saved = upgrade(JSON.parse(JSON.stringify(t.w.state)));
+  t.w.revive(); assert.equal(t.w.state.countdown.left, 120);
+  t.game.play(saved); await t.steps(120);
+  assert.equal(saved.vars.late, 1);
+});
+
+for (const [name, a, b, want] of [
+  ['a code with no answer', '    answer "{pin}"\n      set solved\n', '    wrong\n      set solved\n', /Say what the code is/],
+  ['an answer that can\'t be typed', '"GREY"', '"GREY!"', /can't be typed. Answers can use/],
+  ['letters in a PIN', '"{pin}"', '"12a4"', /only allows digits/],
+  ['an answer too long to type', '"{pin}"', '"12345"', /longer than the 4/],
+  ['a line that does not exist', 'pick odd', 'pick od', /No line of the terminal "log" has id=od\. Did you mean "odd"/],
+  ['a stray line under a code', '    leave\n      set left\nscene pin', '    leav\n      set left\nscene pin', /Only answer, wrong and leave.*Did you mean "leave"/],
+  ['a countdown to nowhere', 'then late', 'then lat', /There is no scene called "lat"\. Did you mean "late"/],
+  ['a clue that does not exist', '  run inner', '  clue note3', /There is no clue called "note3"/],
+  ['a clue with nothing in it', '  note "Hm."\n', '', /Say what the clue tells/],
+]) test(`explains ${name}`, () => assert.throws(() => puzzle((s) => { assert.ok(s.includes(a), a); return s.replace(a, b); }), want));
+test('warns about a clue nobody can find', () => assert.match(puzzle().warnings.join(), /Nothing finds the clue "note1"/));
+test('clue, code and countdown are still free as names of your own', () => {
+  const { game } = compile({ ...files, 'main.quest': files['main.quest'] + '\nscene trial\n  set clue = 1\n  set countdown = 2\n  if clue and countdown == 2\n    set code\n' });
+  assert.ok(game.scenes.trial);
 });

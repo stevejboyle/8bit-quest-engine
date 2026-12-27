@@ -74,6 +74,12 @@ $('full').onclick = () => {
 };
 document.addEventListener('visibilitychange', () => { engine?.input.releaseAll(); engine?.audio.suspend(document.hidden || held); });
 
+// ---- clicks and taps on the game itself, for the screens that take them ----
+canvas.addEventListener('pointerdown', (e) => {
+  const r = canvas.getBoundingClientRect();
+  engine?.input.touch((e.clientX - r.left) / r.width * 256, (e.clientY - r.top) / r.height * 240);
+});
+
 // ---- touch pad ----
 for (const el of document.querySelectorAll('[data-btn]')) {
   const b = el.dataset.btn;

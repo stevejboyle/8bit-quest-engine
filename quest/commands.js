@@ -4,9 +4,13 @@ import { QuestError, parseExpr, READ_ONLY, CLOCK_WORDS } from './parse.js';
 import { DIRS } from '../engine/input.js';
 import { addKeys } from '../engine/state.js';
 import { WEATHERS } from '../engine/sky.js';
+import { canType, matches, PROMPT_WIDTH, PROMPT_LINES, MOST } from '../engine/code.js';
+import { begin, LABEL_WIDTH, LONGEST } from '../engine/countdown.js';
+import { wrap } from '../engine/ui.js';
 
 const TILE = 16;
 const fail = (n, m) => { throw new QuestError(m, n.at); };
+const HAS_LINES = ['ask', 'repeat', 'code', 'terminal'];   // commands with lines of their own underneath
 
 export function compileBlock(nodes, ctx) {
   const steps = [];
@@ -28,7 +32,7 @@ export function compileBlock(nodes, ctx) {
     }
     const make = Object.hasOwn(commands, word ?? '') && commands[word];
     if (!make) fail(n, `Unknown command "${word ?? n.text}".${ctx.guess(word, [...Object.keys(commands), 'if', 'else'])}`);
-    if (n.children.length && word !== 'ask' && word !== 'repeat') fail(n.children[0], `"${word}" can't have indented lines under it.`);
+    if (n.children.length && !HAS_LINES.includes(word)) fail(n.children[0], `"${word}" can't have indented lines under it.`);
     steps.push(make(n, ctx, args));
   }
   // A step returning 'stop' ends the whole script.
@@ -72,6 +76,20 @@ function who(w, name) {
   return w.actors.find((a) => a.tag === name && !a.dead);
 }
 
+// Reads the lines under `code` or `terminal`: any number of one kind, such as `answer`, then `wrong` and `leave` at most once.
+function outcomes(n, ctx, kind, read) {
+  const out = { hits: [], wrong: null, leave: null };
+  for (const c of n.children) {
+    const word = c.tokens[0]?.word;
+    if (word === kind) { out.hits.push({ ...read(c), body: compileBlock(c.children, ctx) }); continue; }
+    if (word !== 'wrong' && word !== 'leave') fail(c, `Only ${kind}, wrong and leave lines can go under "${n.tokens[0].word}".${ctx.guess(word, [kind, 'wrong', 'leave'])}`);
+    if (c.tokens.length > 1) fail(c, `Write "${word}" on its own, with what happens indented under it.`);
+    if (out[word]) fail(c, `There is already a "${word}" here.`);
+    out[word] = compileBlock(needBody(c), ctx);
+  }
+  return out;
+}
+
 export const commands = {
   // say "Hello"   or   say "Elder" "Hello"   (or just "Hello" on its own line)
   say(n, ctx, args) {
@@ -105,6 +123,82 @@ export const commands = {
       const i = await w.ask(q(w.state), open.map((o) => o.label), self?.name);
       return open[i < 0 ? open.length - 1 : i].body(w, self);
     };
+  },
+  // code "Question?" with an optional digits=4 or length=8, and `answer "TEXT"`, `wrong` and `leave` lines under it
+  code(n, ctx, args) {
+    const opt = {};
+    for (const a of args.slice(1)) {
+      if (a.key !== 'digits' && a.key !== 'length') fail(n, 'After the question you can only add digits=4 or length=8.');
+      opt[a.key] = number(a.value, n);
+      if (opt[a.key] < 1 || opt[a.key] > MOST || opt[a.key] % 1) fail(n, `${a.key}= can be 1 to ${MOST}.`);
+    }
+    if (args[0]?.str === undefined) fail(n, 'Write it as: code "Question?"  or  code "Question?" digits=4');
+    if (opt.digits && opt.length) fail(n, 'Use digits= or length=, not both.');
+    if (wrap(args[0].str, PROMPT_WIDTH).length > PROMPT_LINES) fail(n, 'This question is too long for its box. Keep it to about 75 letters.');
+    const text = fill(args[0].str, n, ctx), max = opt.digits || opt.length || MOST;
+    const { hits, wrong, leave } = outcomes(n, ctx, 'answer', (c) => {
+      const cut = c.tokens.findIndex((t) => t.word === 'when'), said = c.tokens.slice(1, cut < 0 ? undefined : cut);
+      if (!said.length || said.some((t) => t.str === undefined)) fail(c, 'Write it as: answer "SWORDFISH"  or  answer "TEA" "COFFEE" when CONDITION');
+      for (const { str } of said) {
+        const fixed = str.replace(/\{[^}]*\}/g, '');
+        if (!str.trim()) fail(c, 'An answer can\'t be empty.');
+        if (!canType(fixed, opt.digits)) fail(c, opt.digits ? `"${str}" can't be typed, because digits= only allows digits.` : `"${str}" can't be typed. Answers can use letters, digits, spaces and . - @ _`);
+        if (fixed.replace(/\s/g, '').length > max) fail(c, `"${str}" is longer than the ${max} that can be typed.`);
+      }
+      return { texts: said.map((t) => fill(t.str, c, ctx)), when: cut < 0 ? null : expr(c.tokens.slice(cut + 1), c, ctx) };
+    });
+    if (!hits.length) fail(n, 'Say what the code is, on a line underneath: answer "SWORDFISH"');
+    return async (w, self) => {
+      const typed = await w.code({ text: text(w.state), ...opt });
+      if (w.cut) return 'stop';
+      if (typed === null) return leave?.(w, self);
+      const hit = hits.find((h) => (!h.when || h.when(w.state)) && h.texts.some((t) => matches(typed, t(w.state), opt.digits)));
+      if (hit) return hit.body(w, self);
+      if (wrong) return wrong(w, self);
+      w.sfx('deny');
+    };
+  },
+  // terminal NAME: shows it to read. With `pick ID` lines under it, the player picks out a line. A wrong one leaves it open to try again.
+  terminal(n, ctx, args) {
+    const [id] = words(args, n, 1, 1, 'terminal NAME');
+    ctx.need('terminal', id, n);
+    const { hits, wrong, leave } = outcomes(n, ctx, 'pick', (c) => {
+      const [line] = words(c.tokens.slice(1), c, 1, 1, 'pick ID');
+      ctx.needLine(id, line, c);
+      return { line };
+    });
+    if (wrong && !hits.length) fail(n, 'Say which line is the right one: pick ID');
+    return async (w, self) => {
+      const screen = w.terminal(id, hits.length > 0);
+      while (!screen.closed) {
+        const line = await screen.next();
+        if (w.cut) return 'stop';
+        if (!line) return leave?.(w, self);
+        const hit = hits.find((h) => h.line === line.id);
+        if (hit) { screen.close(); return hit.body(w, self); }
+        if (!wrong) w.sfx('deny'); else if (await wrong(w, self) === 'stop') { screen.close(); return 'stop'; }
+      }
+    };
+  },
+  // clue NAME [quietly]: adds it to the evidence
+  clue(n, ctx, args) {
+    const quiet = args.at(-1)?.word === 'quietly', [id] = words(quiet ? args.slice(0, -1) : args, n, 1, 1, 'clue NAME');
+    ctx.need('clue', id, n);
+    ctx.finds(id);
+    return async (w) => w.clue(id, quiet);
+  },
+  // countdown SECONDS ["Label"] then SCENE  or  countdown stop
+  countdown(n, ctx, args) {
+    if (args.length === 1 && args[0].word === 'stop') return async (w) => { delete w.state.countdown; };
+    const named = args[1]?.str !== undefined, label = named ? args[1].str : '';
+    const [secs, then, scene] = words(named ? [args[0], ...args.slice(2)] : args, n, 3, 3, 'countdown 60 "Trace" then SCENE  or  countdown stop');
+    if (then !== 'then') fail(n, 'Name the scene to run at zero: countdown 60 "Trace" then SCENE');
+    const seconds = number(secs, n);
+    if (seconds < 1 || seconds > LONGEST || seconds % 1) fail(n, `A countdown is a whole number of seconds, from 1 to ${LONGEST}.`);
+    if (label.length > LABEL_WIDTH) fail(n, `Keep the label to ${LABEL_WIDTH} letters or fewer.`);
+    ctx.checkText(label, n);
+    ctx.need('scene', scene, n);
+    return async (w) => begin(w.state, seconds, label, scene);
   },
   // give ITEM [COUNT] [quietly]
   give(n, ctx, args) {
@@ -271,7 +365,7 @@ export const commands = {
   run(n, ctx, args) {
     const [id] = words(args, n, 1, 1, 'run SCENE');
     ctx.need('scene', id, n);
-    return async (w, self) => { if (await w.game.scenes[id](w, self) === 'stop' && w.game.ended) return 'stop'; };
+    return async (w, self) => { if (await w.game.scenes[id](w, self) === 'stop' && (w.game.ended || w.cut)) return 'stop'; };
   },
   repeat(n, ctx, args) {
     const times = expr(args, n, ctx), body = compileBlock(needBody(n), ctx);

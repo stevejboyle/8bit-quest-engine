@@ -23,7 +23,7 @@ npm run build                # writes dist/game.html
 npm run build -- workshop    # writes dist/workshop.html
 ```
 
-Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses. While paused you can pick an item, press Up for the map and the quest journal, and save. A game with `autosave` in its script also saves by itself on entering each room. Gamepads and touch screens work too.
+Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses. While paused you can pick an item, press Up for the map, the quest journal and the evidence, and save. When a game asks for a password or a PIN, type it on the keyboard, or pick the letters on the screen. A game with `autosave` in its script also saves by itself on entering each room. Gamepads and touch screens work too.
 
 ## Run it on a server
 
@@ -91,7 +91,7 @@ npm run check      # check the scripts for mistakes
 npm test           # test the script language
 ```
 
-**The Workshop** is a test area with one of every tool, enemy, boss, dungeon trick and kind of weather, for trying things and copying from. Run `npm start` and open http://localhost:8080/?game=workshop. Talk to Tinker for all the tools. `npm run check -- workshop` and `npm run build -- workshop` work on it too.
+**The Workshop** is a test area with one of every tool, enemy, boss, dungeon trick and kind of weather, plus codes, terminals, evidence and a countdown, for trying things and copying from. Run `npm start` and open http://localhost:8080/?game=workshop. Talk to Tinker for all the tools. `npm run check -- workshop` and `npm run build -- workshop` work on it too.
 
 ## Game packages
 
@@ -112,7 +112,7 @@ Progress isn't stored in the package. Opening a newer version of a game and choo
 | `workshop/` | The test area |
 | `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands, `edit.js` makes the room editor's changes, `pack.js` reads and writes packages |
 | `main.js`, `rooms.js`, `shelf.js`, `library.js`, `sync.js` | The page: the player and script editor, the room editor, the Games panel, where opened games are kept, and sharing them and progress through the server |
-| `engine/` | Rooms, hero, enemies, drawing, sound, input, menus, saving |
+| `engine/` | Rooms, hero, enemies, drawing, sound, input, menus, codes and terminals, saving |
 | `scripts/` | The commands: `serve`, `check`, `pack` and `build`. `store.mjs` is the server's side of keeping games and progress |
 | `test/` | Tests for the script language, packages, the room editor's changes and the engine |
 | `docs/` | The scripting guide |

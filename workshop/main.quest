@@ -7,6 +7,7 @@ include "arsenal.quest"
 include "yard.quest"
 include "annex.quest"
 include "sky.quest"
+include "codes.quest"
 
 game "The Workshop"
   subtitle "One of everything"
@@ -450,6 +451,7 @@ room hall
         say "Puzzles are on this floor. Foes are one room up, and bosses are in the two rows above that."
         say "The yard is outside, to the south. It has a raft, a maze and things to burn."
         say "The stairs down here on the left go to Fairlight, for night and weather."
+        say "The stairs up on the right go to the back office: codes, terminals, evidence and a countdown."
       option "Nothing"
         say "Mind your fingers."
   npc 12 7 "Nib" sprites=folk palette=folkGreen dir=left id=nib
@@ -470,6 +472,8 @@ room hall
   stairs 11 9 -> campsite 7 4 down
   sign 2 8 "Down these stairs is Fairlight: day, night, rain, storms, fog and snow."
   stairs 4 9 -> green 7 8 up
+  sign 13 4 "Down these stairs is the back office: codes, terminals, evidence and a countdown."
+  stairs 13 2 -> office 3 9 up
   warp 7 11 wide -> garden 7 3 down
 
 room crossing
