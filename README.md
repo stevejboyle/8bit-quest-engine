@@ -41,10 +41,34 @@ Then open `http://ADDRESS-OF-THE-SERVER:8080`. It starts at boot and restarts if
 
 - **Is it up?** `systemctl status 8bit-quest`, and `journalctl -u 8bit-quest` for its log.
 - **Can't reach it from another machine?** If the firewall is on, `sudo ufw allow 8080/tcp`.
-- **Update:** `sudo git -C /opt/8bit-quest-engine pull`, then `sudo systemctl restart 8bit-quest`.
-- **Remove:** `sudo systemctl disable --now 8bit-quest`, then delete the two paths above.
+- **Update:** run these. The middle two matter only when the service file has changed, and do no harm otherwise.
 
-There is no password or encryption, so keep it on a network you trust. The server only hands out the files: each game runs in the player's browser, and saves stay there too.
+  ```
+  sudo git -C /opt/8bit-quest-engine pull
+  sudo cp /opt/8bit-quest-engine/deploy/8bit-quest.service /etc/systemd/system/
+  sudo systemctl daemon-reload
+  sudo systemctl restart 8bit-quest
+  ```
+
+- **Remove:** `sudo systemctl disable --now 8bit-quest`, then delete the two paths above, and `/var/lib/8bit-quest` and `/var/lib/private/8bit-quest` if you don't want the games and progress either.
+
+There is no password or encryption, so keep it on a network you trust. Anyone who can open the page can play as any player and add or remove games.
+
+### Games and progress on the server
+
+Run this way, the server keeps opened games and everyone's progress:
+
+- **Games.** Open a `.qpkg` once, from any device, and it's in the Games list on all of them. Removing or replacing it does so for everyone.
+- **Players.** The page asks who's playing the first time a browser opens it, and remembers. Each player has their own progress in every game and can carry on from any device. **Games**, then **Switch player**, changes who it is.
+- **Two devices at once.** If the same player got ahead on another device, the page asks which progress to carry on from. It never picks for you.
+- **If the server goes away** during a game, play on. Progress waits in the browser and is sent when the server is back.
+- **From before.** Games already opened in a browser move to the server by themselves. Progress already in a browser moves once you say whose it is.
+
+Script changes made on the page, and God Mode, still belong to each browser. To share changes, save the game as a `.qpkg` and open that.
+
+It's all plain files in `/var/lib/8bit-quest`: packages in `games/`, and a folder of saves for each player in `saves/`. Copy that folder to back it up. To remove a player, delete their folder.
+
+`npm start` by itself keeps nothing on the server. `DATA=some/folder npm start` does. A single built file always keeps everything in the browser.
 
 ## God mode
 
@@ -73,7 +97,7 @@ npm test           # test the script language
 
 A `.qpkg` file is one whole game: a plain zip archive of its `.quest` files, with `main.quest` at the top. Nothing in it is compiled or hidden, so any zip tool can open or make one.
 
-- **On the page**, press **Games** to open packages, switch between games, and save any game as a `.qpkg`, including changes you made in the editor. You can also drop packages on the page. Opened games stay in that browser, each with its own progress and script changes.
+- **On the page**, press **Games** to open packages, switch between games, and save any game as a `.qpkg`, including changes you made in the editor. You can also drop packages on the page. Opened games stay in that browser, or on the server if it [keeps them](#games-and-progress-on-the-server), each with its own progress and script changes.
 - **From the command line**, `npm run pack -- workshop` turns a folder into `dist/the-workshop.qpkg`. `npm run check` and `npm run build` take a `.qpkg` as well as a folder, and `npm run build -- game workshop` puts several games in one page.
 
 If you zip a folder by hand, put in every file it includes, because a package can't borrow from `game/`. `npm run pack` does that for you. A package named `.zip` opens just the same.
@@ -87,9 +111,9 @@ Progress isn't stored in the package. Opening a newer version of a game and choo
 | `game/` | The demo, all in script, and `arsenal.quest`, a kit of tools, enemies and bosses for any game |
 | `workshop/` | The test area |
 | `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands, `pack.js` reads and writes packages |
-| `main.js`, `shelf.js`, `library.js` | The page: the player and editor, the Games panel, and where opened games are kept |
+| `main.js`, `shelf.js`, `library.js`, `sync.js` | The page: the player and editor, the Games panel, where opened games are kept, and sharing them and progress through the server |
 | `engine/` | Rooms, hero, enemies, drawing, sound, input, menus, saving |
-| `scripts/` | The commands: `serve`, `check`, `pack` and `build` |
+| `scripts/` | The commands: `serve`, `check`, `pack` and `build`. `store.mjs` is the server's side of keeping games and progress |
 | `test/` | Tests for the script language, packages and the engine |
 | `docs/` | The scripting guide |
 

@@ -21,6 +21,7 @@
       </nav>
     </header>
     <div id="bezel"><canvas id="screen" width="256" height="240" tabindex="0" aria-label="Game screen"></canvas><p id="problem" role="alert" hidden></p></div>
+    <p id="trouble" role="status" hidden></p>
     <div id="pads">
       <div id="dpad" role="group" aria-label="Direction pad"><i></i><i></i></div>
       <button data-btn="start" class="start">Start</button>
@@ -40,11 +41,12 @@
 <dialog id="library" aria-labelledby="library-title">
   <div class="bar"><h2 id="library-title">Games</h2><button id="shelf-close">Close</button></div>
   <div id="shelf">
+    <div id="player" class="bar" hidden><span></span><button id="who"></button></div>
     <ul id="games"></ul>
     <div class="bar"><button id="pick">Open .qpkg files</button><span>or drop them on the page</span></div>
     <input id="packs" type="file" multiple hidden aria-label="Quest packages">
   </div>
-  <div id="question" hidden></div>
+  <div id="question" tabindex="-1" hidden></div>
   <p id="note" role="status"></p>
 </dialog>
 <script type="module" src="main.js"></script>

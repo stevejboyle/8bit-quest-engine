@@ -181,7 +181,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
   });
 
   game.title_ = () => {
-    const saved = slot.read();
+    let saved = slot.read();
     engine.replaceAll({
       secrets: true,
       enter(e) {
@@ -190,6 +190,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
           const load = saved && i === 0;
           e.transition(() => {
             if (!load) return void game.newGame();
+            saved = slot.read() || saved; // it may have been brought up to date from another device
             // A changed script may have moved things, so fall back to the start if the saved spot is gone.
             try { game.play(saved); } catch { game.play({ ...saved, at: game.start(), checkpoint: game.start(), entrance: game.start() }); }
           });

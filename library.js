@@ -1,13 +1,16 @@
 // The games this page can play: the ones it came with, and the packages opened here.
-// Opened games are kept in the browser's database. Script changes and progress are kept apart for each game, by its id.
+// Opened games are kept on the server if it offers (see sync.js), or else in the browser's database.
+// Script changes and progress are kept apart for each game, by its id.
 import { gather } from './quest/compile.js';
 import { ENTRY, titleOf } from './quest/pack.js';
+import { browser, SaveSlot } from './engine/state.js';
+import { sync } from './sync.js';
 
 // Folders that come with the engine. Another one can be played with ?game=FOLDER.
 const FOLDERS = ['game', 'workshop'];
 
-const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
-const write = (key, v) => { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } };
+const { read, write } = browser;
+export const same = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((n) => a[n] === b[n]); };
 
 // ---- the browser's database ----
 const memory = new Map(); // used when the browser won't let a page keep anything
@@ -40,6 +43,23 @@ async function fromFolder(folder) {
   return { id, folder, builtIn: true, files: null, read: find };
 }
 
+// Games opened in this browser before the server kept them move there, so they show up everywhere.
+export async function moveIn() {
+  let mine = [];
+  try { mine = await table('readonly', (s) => s.getAll()); } catch { return; }
+  for (const g of mine) {
+    try {
+      const there = await sync.games();
+      let id = g.id, n = 2, twin;
+      while ((twin = there.find((t) => t.id === id)) && !same(twin.files, g.files)) id = `${g.id} ${n++}`;
+      if (!twin) await sync.addGame(id, g.files);
+      if (id !== g.id) { library.setEdits(id, library.edits(g)); library.setEdits(g.id, {}); }
+      await table('readwrite', (s) => s.delete(g.id));
+    } catch (e) { console.warn(`${g.id} stays in this browser: ${e.message}`); }
+  }
+}
+
+let shared = []; // the server's games, as last seen
 let builtIn = [];
 export async function loadBuiltIn() {
   if (globalThis.QUEST_GAMES) builtIn = globalThis.QUEST_GAMES.map((g) => fromFiles(titleOf(g.files) || g.folder, g.files, { folder: g.folder, builtIn: true }));
@@ -55,19 +75,23 @@ export async function loadBuiltIn() {
 
 export const library = {
   // False when opened games will be forgotten once the page closes.
-  async lasting() { return !!(await opening); },
+  async lasting() { return sync.on || !!(await opening); },
   async list() {
     let kept = [];
     try { kept = await table('readonly', (s) => s.getAll()); } catch { /* no database */ }
+    if (sync.on) try { shared = await sync.games(); } catch { /* go by what was there last time */ }
+    kept = [...shared, ...kept.filter((k) => !shared.some((g) => g.id === k.id))];
     const opened = [...kept, ...memory.values()].map((g) => fromFiles(g.id, g.files));
     // An opened package can stand in for a built-in game of the same name.
     return [...builtIn.map((b) => { const o = opened.find((g) => g.id === b.id); return o ? { ...o, replaces: true } : b; }), ...opened.filter((g) => !builtIn.some((b) => b.id === g.id))];
   },
   async add(id, files) {
-    try { await table('readwrite', (s) => s.put({ id, files })); memory.delete(id); } catch { memory.set(id, { id, files }); }
+    if (sync.on) await sync.addGame(id, files);
+    else try { await table('readwrite', (s) => s.put({ id, files })); memory.delete(id); } catch { memory.set(id, { id, files }); }
     this.setEdits(id, {});
   },
   async remove(id) {
+    if (sync.on) await sync.removeGame(id);
     memory.delete(id);
     try { await table('readwrite', (s) => s.delete(id)); } catch { /* no database */ }
     this.setEdits(id, {});
@@ -86,8 +110,9 @@ export const library = {
     for (const b of builtIn) if (b.id === id) write('quest-drafts' + (b.folder === 'game' ? '' : ':' + b.folder), null);
     return write('quest-drafts:' + id, Object.keys(edits).length ? edits : null);
   },
-  saveKey: (id) => 'quest-save:' + id,
-  progress(id) { return read('quest-save:' + id); },
+  // Progress belongs to a player when the server keeps it, and to the browser when not.
+  progress(id) { return sync.player ? sync.progress(id) : read('quest-save:' + id); },
+  slot: (id) => new SaveSlot(id, { read: (k) => library.progress(k), write: (k, state) => sync.player ? sync.save(k, state) : write('quest-save:' + k, state) }),
 
   // Everything that belongs in a game's package, script changes included.
   async files(game) {

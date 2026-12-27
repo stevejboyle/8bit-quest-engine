@@ -15,6 +15,7 @@ button:disabled { opacity: .45; cursor: default; }
 #bezel { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; background: var(--glass); border-radius: 10px; overflow: hidden; }
 canvas { image-rendering: pixelated; display: block; outline: none; position: absolute; }
 #problem { position: absolute; margin: 16px; padding: 16px; background: #fff; color: #8c1024; border-radius: 8px; z-index: 1; }
+#trouble { margin: 0; padding: 8px 12px; background: #fff; color: #8c1024; border-radius: 8px; font-size: 14px; }
 #keys { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; justify-content: center; font-size: 14px; }
 kbd { font: 600 13px/1 "Work Sans", system-ui, sans-serif; background: #fff; border-radius: 5px; padding: 3px 7px; box-shadow: 0 2px 0 var(--edge); display: inline-block; }
 #pads { display: none; justify-content: space-between; align-items: center; user-select: none; -webkit-user-select: none; touch-action: none; padding: 4px; }
@@ -43,6 +44,12 @@ h2 { margin: 0; font: 700 26px/1.1 "Pixelify Sans", "Courier New", monospace; co
 #games div { flex: 1 1 200px; overflow-wrap: anywhere; }
 #games small { display: block; font-size: 14px; }
 #pick, #question button:first-of-type { background: var(--gold); }
+#player { margin-top: 14px; justify-content: space-between; }
+#player[hidden] { display: none; }
+#question:focus { outline: none; }
+#question form ~ button:first-of-type, #question > button ~ form button { background: var(--edge); }
+#question form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#question input { flex: 1 1 160px; min-height: 44px; padding: 0 12px; border: 2px solid var(--edge); border-radius: 8px; background: #fff; color: var(--ink); font: 16px/1 "Work Sans", system-ui, sans-serif; }
 #question { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 #question[hidden] { display: none; }
 #question button { padding: 12px 14px; line-height: 1.3; }

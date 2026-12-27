@@ -48,13 +48,18 @@ export function noRoomFor(s, def) {
   return max && owned >= max ? 'You can\'t carry any more.' : '';
 }
 
+// What this browser remembers, as JSON. Writing null forgets.
+export const browser = {
+  read(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
+  write(key, v) { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } },
+};
+
+// Where one game's progress goes. `store` can be anything that reads and writes by key.
 export class SaveSlot {
-  constructor(key) { this.key = key; }
-  write(state) { try { localStorage.setItem(this.key, JSON.stringify(state)); return true; } catch { return false; } }
+  constructor(key, store = browser) { this.key = key; this.store = store; }
+  write(state) { return this.store.write(this.key, state); }
   read() {
-    try {
-      const s = JSON.parse(localStorage.getItem(this.key));
-      return s && s.version === SAVE_VERSION ? upgrade(s) : null;
-    } catch { return null; }
+    const s = this.store.read(this.key);
+    return s && s.version === SAVE_VERSION ? upgrade(s) : null;
   }
 }
