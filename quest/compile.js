@@ -1,6 +1,7 @@
 // Turns .quest files into the game data the engine runs, and checks everything on the way.
 // Errors stop the game from loading. Warnings are likely mistakes that still run.
 import { parseTree, parseExpr, QuestError, CLOCK_WORDS } from './parse.js';
+import { VERSION, isVersion, wanted, tooOld } from './version.js';
 import { compileBlock, tilePatch, fill } from './commands.js';
 import { color } from '../engine/gfx.js';
 import { hasGlyph } from '../engine/font.js';
@@ -16,6 +17,7 @@ import { wrap, fold } from '../engine/ui.js';
 
 const COLS = 16, ROWS = 12;
 const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'layout', 'room', 'scene', 'quest', 'clue', 'terminal'];
+const SCRIPTED = ['npc', 'sign', 'chest', 'treasure', 'on', 'begin']; // lines that can have story commands under them
 const CHANNELS = ['lead', 'harmony', 'bass', 'drums'];
 // How each kind of item works. Those in `tools` go on the B button. The rest work by being owned or picked up.
 const ITEM_USES = ['coins', 'key', 'heart', 'heal', 'freeze', 'map', 'compass', 'sword', 'shield', 'armor', 'raft', 'ladder', 'glove', 'masterkey', ...Object.keys(tools), 'keepsake'];
@@ -43,13 +45,34 @@ export function guess(word, options) {
   return best && best[0] <= Math.max(1, Math.floor(word.length / 3)) ? ` Did you mean "${best[1]}"?` : '';
 }
 
+// Turns every mistake found into one error to throw. `problems` on it is the full list.
+function together(problems, files, hint = '') {
+  const order = Object.keys(files), rank = (e) => (e.at ? order.indexOf(e.at.file) : -1);
+  const groups = new Map();
+  for (const e of [...problems].sort((a, b) => rank(a) - rank(b) || (a.at?.line ?? 0) - (b.at?.line ?? 0))) {
+    if (!groups.has(e.plain)) groups.set(e.plain, []);
+    groups.get(e.plain).push(e);
+  }
+  // The same mistake in many places is told once, with where else it is.
+  const lines = [...groups.values()].map(([first, ...rest]) => {
+    if (!rest.length) return first.message;
+    const more = rest.length > 5 ? rest.length - 4 : 0;
+    const places = rest.slice(0, more ? 4 : 5).map(({ at }) => (at.file === first.at.file ? `line ${at.line}` : `${at.file} line ${at.line}`));
+    return `${first.message} (Also ${places.join(', ')}${more ? `, and ${more} more places` : ''}.)`;
+  });
+  const [{ plain, at }] = groups.values().next().value;
+  const error = lines.length === 1 && groups.size === problems.length && !hint ? new QuestError(plain, at) : new QuestError((lines.length > 1 ? `${lines.length} problems:\n` : '') + lines.join('\n') + hint);
+  return Object.assign(error, { at, problems: lines });
+}
+
 // Reads the first file and everything it includes. `read(name)` returns a promise of text.
 export async function gather(entry, read) {
-  const files = {};
+  const files = {}, tried = new Set(), problems = [];
   async function visit(name, at) {
-    if (name in files) return;
+    if (tried.has(name)) return;
+    tried.add(name);
     let text;
-    try { text = await read(name); } catch { throw new QuestError(`Can't find the file "${name}".`, at); }
+    try { text = await read(name); } catch { problems.push(new QuestError(`Can't find the file "${name}".`, at)); return; }
     files[name] = text;
     const lines = text.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
@@ -58,39 +81,70 @@ export async function gather(entry, read) {
     }
   }
   await visit(entry);
+  if (problems.length) throw tooOld(files) ? new QuestError(tooOld(files)) : together(problems, files);
   return files;
 }
 
 export function compile(files) {
+  // This comes before anything else, or a newer game would look like one full of mistakes.
+  if (tooOld(files)) throw new QuestError(tooOld(files));
+
+  const problems = [], seen = new Set();
+  let strange = false; // whether the game uses a word that isn't here, and isn't a likely misspelling
+  const report = (e) => { if (!seen.has(e.message)) { seen.add(e.message); problems.push(e); } };
+  // Runs `fn`, noting a mistake and carrying on, so that everything wrong is found in one go. `after` runs if there was one.
+  // Once something is wrong, later checks may trip over what's missing. That isn't news, so it is passed over.
+  const attempt = (fn, after) => {
+    try { return fn(); } catch (e) {
+      if (e instanceof QuestError) { if (!e.echo) report(e); } else if (!problems.length) throw e;
+      return after?.();
+    }
+  };
+  const echo = () => { if (!problems.length) throw new Error('Gave up on a script with no mistake to show for it.'); throw Object.assign(new QuestError(''), { echo: true }); }; // gives up because of a mistake already noted
+  const giveUp = () => {
+    const hint = strange && wanted(files) === null ? `\nIf this game was made for a newer engine, update this one, which is engine ${VERSION}.` : '';
+    throw together(problems, files, hint);
+  };
+  // Runs `fn` on everything in a list, and only then gives up if any of it failed.
+  const all = (list, fn) => { let bad = false; list.forEach((x, i) => attempt(() => fn(x, i), () => { bad = true; })); if (bad) echo(); };
   const fail = (n, m) => { throw new QuestError(m, n.at); };
+  const unknown = (n, m, word, options, more = '') => { const near = guess(word, options); if (!near) strange = true; fail(n, m + near + more); };
   const warnings = [];
   const warn = (n, m) => warnings.push(n?.at ? `${n.at.file}, line ${n.at.line}: ${m}` : m);
   const nodes = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
-  const jumpNodes = [];
+  const jumpNodes = [], stray = [], lost = new Set(); // blocks that couldn't be filed, and what they may have been called
   let gameNode = null;
+  const tree = Object.entries(files).flatMap(([file, text]) => parseTree(text, file, report));
+  (function look(list) { for (const n of list) { if (n.broken) lost.add(n.tokens[1]?.word); look(n.children); } })(tree);
 
   // Pass 1: collect every definition, so order and file never matter.
-  for (const [file, text] of Object.entries(files)) for (const n of parseTree(text, file)) {
+  for (const n of tree) attempt(() => {
     const kind = n.tokens[0]?.word;
-    if (kind === 'include') continue;
-    if (kind === 'game') { if (gameNode) fail(n, 'There is already a "game" block.'); gameNode = n; continue; }
-    if (kind === 'jump') { jumpNodes.push(n); continue; }
-    if (!nodes[kind]) fail(n, `Unknown block "${kind ?? n.text}".${guess(kind, [...KINDS, 'game', 'include', 'jump'])}`);
+    if (kind === 'include') return;
+    if (kind === 'game') { if (gameNode) fail(n, 'There is already a "game" block.'); gameNode = n; return; }
+    if (kind === 'jump') { jumpNodes.push(n); return; }
+    if (!Object.hasOwn(nodes, kind ?? '')) { if (n.broken && !kind) echo(); unknown(n, `Unknown block "${kind ?? n.text}".`, kind, [...KINDS, 'game', 'include', 'jump']); }
     const name = kind === 'tile' ? n.text.split(/\s+/)[1] : n.tokens[1]?.word;
-    if (!name) fail(n, `This ${kind} needs a name.`);
+    if (!name) { if (n.broken) echo(); fail(n, `This ${kind} needs a name.`); }
     if (kind !== 'tile' && !/^[A-Za-z]\w*$/.test(name)) fail(n, `"${name}" can't be a name. Use letters, numbers and _, starting with a letter.`);
     if (nodes[kind].has(name)) fail(n, `There is already a ${kind} called "${name}" (${nodes[kind].get(name).at.file}, line ${nodes[kind].get(name).at.line}).`);
     nodes[kind].set(name, n);
+  }, () => { stray.push(n); lost.add(n.tokens[1]?.word); });
+  if (!gameNode) {
+    if (!stray.length) report(new QuestError('There is no "game" block. Add one, such as: game "My Quest"'));
+    gameNode = { tokens: [], children: [], broken: true };
   }
-  if (!gameNode) throw new QuestError('There is no "game" block. Add one, such as: game "My Quest"');
+  // Whether something is missing. If a block that couldn't be read may have been it, this gives up quietly instead.
+  const missing = (kind, id) => { if (nodes[kind].has(id)) return false; if (lost.has(id)) echo(); return true; };
 
   const game = { title: '', sprites: {}, palettes: {}, tiles: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {}, quests: {}, clues: {}, terminals: {} };
   const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [], changed = new Set(), begun = new Set(), clued = new Set();
   let here = null; // the room being read
+  let clockLost = !gameNode.at; // whether a mistake hides if the game has a clock
 
   const ctx = {
-    guess,
-    get clock() { return game.clock; },
+    guess, attempt, unknown,
+    get clock() { if (clockLost) echo(); return game.clock; },
     // Reads a condition. `live` means it can change while the hero stands there, as the hour or weather turns.
     condition(toks, n) {
       const uses = { items: [], vars: [], maps: [], quests: [], clues: [], game, max: (id) => game.items[id].max }, test = parseExpr(toks, n.at, uses);
@@ -102,11 +156,11 @@ export function compile(files) {
       return { test, live: !!uses.sky && !uses.luck };
     },
     need(kind, id, n) {
-      if (!nodes[kind].has(id)) fail(n, `There is no ${kind} called "${id}".${guess(id, nodes[kind].keys())}`);
+      if (missing(kind, id)) fail(n, `There is no ${kind} called "${id}".${guess(id, nodes[kind].keys())}`);
       return kind === 'item' ? game.items[id] : undefined;
     },
     item: (id) => game.items[id],
-    needTile(ch, n) { if (!Object.hasOwn(game.tiles, ch)) fail(n, `There is no tile "${ch}".`); },
+    needTile(ch, n) { if (missing('tile', ch)) fail(n, `There is no tile "${ch}".`); if (!Object.hasOwn(game.tiles, ch)) echo(); },
     changes(room) { changed.add(room || here); },
     needId(id, n) { wantIds.push([id, n]); },
     readsVar(v, n) { if (!reads.has(v)) reads.set(v, n); },
@@ -114,6 +168,7 @@ export function compile(files) {
     begins(quest) { begun.add(quest); },
     finds(clue) { clued.add(clue); },
     needLine(terminal, id, n) {
+      if (nodes.terminal.get(terminal).children.some((c) => c.broken)) echo();
       const named = nodes.terminal.get(terminal).children.flatMap((c) => c.tokens.filter((t) => t.key === 'id').map((t) => t.value));
       if (!named.includes(id)) fail(n, `No line of the terminal "${terminal}" has id=${id}.${guess(id, named)}`);
     },
@@ -145,7 +200,7 @@ export function compile(files) {
     const out = { words: [], texts: [], opt: {}, when, live };
     for (const t of toks) {
       if (t.key) {
-        if (!opts.includes(t.key)) fail(n, `"${t.key}" isn't an option here.${guess(t.key, opts) || (opts.length ? ` You can use: ${opts.join(', ')}.` : '')}`);
+        if (!opts.includes(t.key)) unknown(n, `"${t.key}" isn't an option here.`, t.key, opts, !guess(t.key, opts) && opts.length ? ` You can use: ${opts.join(', ')}.` : '');
         out.opt[t.key] = t.value;
       } else if (t.str !== undefined) { ctx.checkText(t.str, n); out.texts.push(t.str); }
       else if (flags.includes(t.word)) out.opt[t.word] = true;
@@ -166,23 +221,26 @@ export function compile(files) {
   // ---- the clock ----
   // Read first, because it decides what words such as "night" mean everywhere else.
   const clockLine = gameNode.children.find((c) => c.tokens[0]?.word === 'clock');
-  if (clockLine) {
+  if (clockLine) attempt(() => {
+    if (clockLine.broken) echo();
     const { opt, words } = line(clockLine, { opts: ['minutes', 'dawn', 'dusk', 'starts'] });
     if (words.length) fail(clockLine, 'Write it as: clock minutes=12 dawn=6 dusk=19 starts=8');
     const hour = (k, d) => { const v = num(opt[k] ?? d, clockLine, k); if (v < 0 || v > 23 || v % 1) fail(clockLine, `${k} is an hour from 0 to 23.`); return v; };
     game.clock = { minutes: num(opt.minutes ?? '12', clockLine, 'minutes'), dawn: hour('dawn', '6'), dusk: hour('dusk', '19'), starts: hour('starts', '8') };
     if (game.clock.minutes <= 0) fail(clockLine, 'minutes= is how long a whole day takes to play, so it must be more than 0.');
     if (game.clock.dawn >= game.clock.dusk) fail(clockLine, 'dawn has to come before dusk.');
-  }
+  }, () => { clockLost = true; });
+
+  const define = (kind, fn) => { for (const [id, n] of nodes[kind]) if (!n.broken) attempt(() => fn(id, n)); };
 
   // ---- art and sound ----
-  for (const [name, n] of nodes.palette) {
+  define('palette', (name, n) => {
     const codes = n.tokens.slice(2).map((t) => parseInt(t.word, 16));
     if (codes.length < 3 || codes.length > 4) fail(n, 'A palette has 3 colours for sprites, or 4 for tiles.');
     codes.forEach((c, i) => { try { color(c); } catch { fail(n, `"${n.tokens[i + 2].word}" isn't a colour code. See the colour table in the guide.`); } });
     game.palettes[name] = codes.length === 3 ? [codes[0], ...codes] : codes;
-  }
-  for (const [name, n] of nodes.sprite) {
+  });
+  define('sprite', (name, n) => {
     let rows = n.rows;
     if (!rows.length) fail(n, 'This sprite has no picture under it.');
     rows.forEach((r, i) => {
@@ -191,14 +249,14 @@ export function compile(files) {
     });
     if (n.tokens[2]?.word === 'mirror') rows = rows.map((r) => r + [...r].reverse().join(''));
     game.sprites[name] = rows;
-  }
-  for (const [name, n] of nodes.song) {
+  });
+  define('song', (name, n) => {
     const l = line(n, { opts: ['bpm'], flags: ['once'], skip: 2 }), channels = {};
-    for (const c of n.children) {
+    all(n.children, (c) => {
       const ch = c.tokens[0]?.word;
       if (!CHANNELS.includes(ch)) fail(c, `A song line starts with ${CHANNELS.join(', ')}.${guess(ch, CHANNELS)}`);
       channels[ch] = `${channels[ch] || ''} ${c.text.replace(/\/\/.*$/, '').slice(ch.length)}`;
-    }
+    });
     const lens = {};
     for (const [ch, str] of Object.entries(channels)) {
       const p = parseChannel(str);
@@ -212,17 +270,23 @@ export function compile(files) {
     const longest = Math.max(...Object.values(lens));
     for (const [ch, len] of Object.entries(lens)) if (longest % len) warn(n, `The ${ch} line has ${len} steps, which doesn't fit evenly into ${longest}.`);
     game.songs[name] = { bpm: num(l.opt.bpm ?? '120', n, 'bpm'), once: !!l.opt.once, channels };
-  }
-  for (const [name, n] of nodes.sound) {
-    game.sfx[name] = n.children.map((c) => {
+  });
+  define('sound', (name, n) => {
+    game.sfx[name] = n.children.map((c) => attempt(() => {
+      if (c.broken) echo();
       const l = line(c, { opts: ['at', 'for', 'volume', 'duty'] }), kind = c.tokens[0]?.word;
       if (!['pulse', 'triangle', 'noise'].includes(kind)) fail(c, 'A sound line starts with pulse, triangle or noise.');
       const f = num(l.words[0], c, 'The pitch');
       return [kind === 'noise' ? 'noise' : kind === 'triangle' ? 'tri' : l.opt.duty || '0.25', f, l.words[1] ? num(l.words[1], c, 'The end pitch') : null, num(l.opt.at ?? '0', c, 'at'), num(l.opt.for ?? '0.1', c, 'for'), num(l.opt.volume ?? '0.12', c, 'volume')];
-    });
+    }));
+  });
+  // With no art at all, everything else would be missing something too, so this is the one thing worth saying.
+  for (const kind in NEEDS) if (NEEDS[kind].every((id) => !nodes[kind].has(id))) { report(new QuestError(`The engine needs a ${kind} called "${NEEDS[kind][0]}". Is ${kind === 'sound' ? 'audio' : 'art'}.quest included?`)); giveUp(); }
+  for (const kind in NEEDS) for (const id of NEEDS[kind]) if (!nodes[kind].has(id) && !lost.has(id)) {
+    report(new QuestError(`The engine needs a ${kind} called "${id}".${guess(id, nodes[kind].keys()) || ` Is ${kind === 'sound' ? 'audio' : 'art'}.quest included?`}`));
+    lost.add(id);
   }
-  for (const kind in NEEDS) for (const id of NEEDS[kind]) if (!nodes[kind].has(id)) throw new QuestError(`The engine needs a ${kind} called "${id}". Is art.quest included?`);
-  for (const [ch, n] of nodes.tile) {
+  define('tile', (ch, n) => {
     if (ch.length !== 1) fail(n, 'A tile is named by a single character.');
     const l = line(n, { opts: ['palette'], flags: ['solid', 'low', 'water', 'gap', 'dock', 'glow'], skip: 2 });
     if (l.words.length && !l.opt.palette) fail(n, 'This tile needs palette=NAME.');
@@ -231,25 +295,25 @@ export function compile(files) {
       if (game.sprites[s].length !== 16 || game.sprites[s][0].length !== 16) fail(n, `Tile art must be 16 by 16, and "${s}" isn't.`);
     });
     game.tiles[ch] = { sprites: l.words.length ? l.words : null, pal: l.opt.palette && pal(l.opt.palette, n), solid: !!l.opt.solid, low: !!l.opt.low, water: !!l.opt.water, gap: !!(l.opt.gap || l.opt.water), dock: !!l.opt.dock, glow: !!l.opt.glow };
-  }
+  });
 
   // ---- shots ----
-  for (const [id, n] of nodes.shot) {
+  define('shot', (id, n) => {
     const l = line(n, { opts: ['sprite', 'palette', 'speed', 'power', 'shield'], flags: ['aims', 'spins', 'returns', 'ghostly'], skip: 2 });
     if (!l.opt.sprite || !l.opt.palette) fail(n, 'A shot needs sprite=NAME and palette=NAME.');
     game.shots[id] = {
       sprite: spr(l.opt.sprite, n), pal: pal(l.opt.palette, n), speed: num(l.opt.speed ?? '2', n, 'speed'), power: num(l.opt.power ?? '1', n, 'power'),
       shield: l.opt.shield === 'none' ? Infinity : num(l.opt.shield ?? '1', n, 'shield'), aims: !!l.opt.aims, spins: !!l.opt.spins, returns: !!l.opt.returns, ghostly: !!l.opt.ghostly,
     };
-  }
+  });
 
   // ---- items ----
-  for (const [id, n] of nodes.item) {
+  define('item', (id, n) => {
     const l = line(n, { opts: ['sprite', 'palette', 'use', 'amount', 'sound', 'power', 'max', 'range', 'shot', 'ammo', 'cost', 'ignites', 'wear', 'follows'], flags: ['equip', 'flutters', 'runs'], skip: 2 });
     if (!l.texts[0]) fail(n, 'An item needs a name in quotes.');
     if (!l.opt.sprite || !l.opt.palette) fail(n, 'An item needs sprite=NAME and palette=NAME.');
     const kind = l.opt.use || 'keepsake';
-    if (!ITEM_USES.includes(kind)) fail(n, `use= can be ${ITEM_USES.join(', ')}.${guess(kind, ITEM_USES)}`);
+    if (!ITEM_USES.includes(kind)) unknown(n, `use= can be ${ITEM_USES.join(', ')}.`, kind, ITEM_USES);
     if (l.opt.sound) ctx.need('sound', l.opt.sound, n);
     if (l.opt.shot) ctx.need('shot', l.opt.shot, n);
     if ((kind === 'bow' || kind === 'wand') && !l.opt.shot) fail(n, `A ${kind} needs shot=NAME, to say what it fires.`);
@@ -264,17 +328,23 @@ export function compile(files) {
       wear: l.opt.wear && pal(l.opt.wear, n), counted: COUNTED.includes(kind), flutters: !!l.opt.flutters, runs: !!l.opt.runs,
       follows: l.opt.follows && ['1', '2'].map((k) => spr(l.opt.follows + k, n)),
     };
-  }
+  });
 
-  const need1 = (kind, id, n) => { if (!nodes[kind].has(id)) fail(n, `This needs a ${kind} called "${id}".`); };
+  const need1 = (kind, id, n) => { if (missing(kind, id)) fail(n, `This needs a ${kind} called "${id}".`); };
 
-  // Runs `fn` on each child line of a definition, chosen by its first word.
+  // Runs the right function on each child line of a definition, chosen by its first word. Gives false if any had a mistake.
   function children(n, table) {
+    let fine = true;
     for (const c of n.children) {
-      const w = c.tokens[0]?.word, f = Object.hasOwn(table, w ?? '') && table[w];
-      if (!f) fail(c, `Unknown line "${w ?? c.text}" in this ${n.tokens[0].word}.${guess(w, Object.keys(table))}`);
-      f(c);
+      const w = c.tokens[0]?.word;
+      attempt(() => {
+        if (c.broken) echo();
+        const f = Object.hasOwn(table, w ?? '') && table[w];
+        if (!f) unknown(c, `Unknown line "${w ?? c.text}" in this ${n.tokens[0].word}.`, w, Object.keys(table));
+        f(c);
+      }, () => { fine = false; if (SCRIPTED.includes(w)) compileBlock(c.children, ctx); });
     }
+    return fine;
   }
   for (const [id, n] of nodes.item) children(n, {
     found: (c) => { if (c.tokens[1]?.str === undefined) fail(c, 'Write it as: found "Text"'); ctx.checkText(c.tokens[1].str, c); game.items[id].found = c.tokens[1].str; },
@@ -285,20 +355,20 @@ export function compile(files) {
   // One picture name, or a set with Down, Up and Side added.
   function folk(name, n) {
     if (nodes.sprite.has(name)) return [name];
-    return ['Down', 'Up', 'Side'].map((p) => { if (!nodes.sprite.has(name + p)) fail(n, `There is no sprite called "${name}" (or ${name}Down, ${name}Up and ${name}Side).${guess(name, nodes.sprite.keys())}`); return name + p; });
+    return (lost.has(name) ? echo() : ['Down', 'Up', 'Side']).map((p) => { if (missing('sprite', name + p)) fail(n, `There is no sprite called "${name}" (or ${name}Down, ${name}Up and ${name}Side).${guess(name, nodes.sprite.keys())}`); return name + p; });
   }
   const blows = (text, n) => text.split(',').map((b) => { if (!BLOWS.includes(b)) fail(n, `"${b}" isn't a way to hit something. You can use: ${BLOWS.join(', ')}.${guess(b, BLOWS)}`); return b; });
   const foe = (id, n) => { ctx.need('enemy', id, n); return `enemy:${id}`; };
-  for (const [id, n] of nodes.enemy) {
+  define('enemy', (id, n) => {
     const l = line(n, {
       opts: ['sprites', 'palette', 'palette2', 'health', 'touch', 'behavior', 'speed', 'shoots', 'shot', 'spread', 'summons', 'drops', 'armor', 'weak', 'immune', 'fatal', 'finisher', 'splits', 'leaves', 'limbs', 'jinx', 'swallows', 'eats', 'blinks'],
       flags: ['grabs', 'hungry', 'invincible', 'guarded', 'unseen', 'leader', 'swallows'], skip: 2,
     });
     const o = l.opt;
-    if (l.words.length) fail(n, `I don't understand "${l.words[0]}" here.${guess(l.words[0], ['grabs', 'hungry', 'invincible', 'guarded', 'unseen', 'leader', 'swallows'])}`);
+    if (l.words.length) unknown(n, `I don't understand "${l.words[0]}" here.`, l.words[0], ['grabs', 'hungry', 'invincible', 'guarded', 'unseen', 'leader', 'swallows']);
     if (!o.sprites || !o.palette) fail(n, 'An enemy needs sprites=NAME and palette=NAME.');
     const behavior = o.behavior || 'walk';
-    if (!Object.hasOwn(behaviors, behavior)) fail(n, `Unknown behavior "${behavior}".${guess(behavior, Object.keys(behaviors))} You can use: ${Object.keys(behaviors).join(', ')}.`);
+    if (!Object.hasOwn(behaviors, behavior)) unknown(n, `Unknown behavior "${behavior}".`, behavior, Object.keys(behaviors), ` You can use: ${Object.keys(behaviors).join(', ')}.`);
     const drops = {};
     for (const d of (o.drops || '').split(',').filter(Boolean)) {
       const [item, pct] = d.split(':');
@@ -346,7 +416,7 @@ export function compile(files) {
       def.onDefeat = function (w) { w.queue.push(() => script(w, this)); };
     } });
     game.enemies[id] = def;
-  }
+  });
 
   for (const [id, n] of nodes.scene) game.scenes[id] = compileBlock(n.children, ctx);
 
@@ -362,26 +432,27 @@ export function compile(files) {
     } });
     return notes;
   }
-  for (const [id, n] of nodes.quest) {
+  define('quest', (id, n) => {
     const { texts: [title] } = line(n, { skip: 2 });
     if (!title || title.length > TITLE_WIDTH) fail(n, `Give the quest a title of ${TITLE_WIDTH} letters or fewer: quest ${id} "The lost cat"`);
     const notes = notesOf(n, (text, c) => { if (wrap(text, NOTE_WIDTH).length > 6) fail(c, 'This note is too long for the journal. Keep it to about 140 letters.'); });
-    if (!notes.length) fail(n, 'Say what there is to do, on a line underneath: note "Look by the pond."');
+    if (!n.children.length) fail(n, 'Say what there is to do, on a line underneath: note "Look by the pond."');
     game.quests[id] = { id, title, notes };
-  }
-  for (const [id, n] of nodes.clue) {
+  });
+  define('clue', (id, n) => {
     const { texts: [title] } = line(n, { skip: 2 });
     if (!title || title.length > NOTE_WIDTH) fail(n, `Give the clue a title of ${NOTE_WIDTH} letters or fewer: clue ${id} "A torn receipt"`);
     const notes = notesOf(n, (text, c) => { if (fold(text, NOTE_WIDTH).length > CLUE_LINES) fail(c, `This note is too long for one page. Keep it to ${CLUE_LINES} lines of ${NOTE_WIDTH} letters, or split it into two notes.`); });
-    if (!notes.length) fail(n, 'Say what the clue tells the hero, on a line underneath: note "Two coffees, 3 AM."');
+    if (!n.children.length) fail(n, 'Say what the clue tells the hero, on a line underneath: note "Two coffees, 3 AM."');
     game.clues[id] = { id, title, notes };
-  }
+  });
 
   // ---- terminals ----
-  for (const [id, n] of nodes.terminal) {
+  define('terminal', (id, n) => {
     const { texts: [title] } = line(n, { skip: 2 }), named = new Set();
     if (!title || title.length > HEADING_WIDTH) fail(n, `Give the terminal a heading of ${HEADING_WIDTH} letters or fewer: terminal ${id} "Door log"`);
-    const lines = n.children.map((c) => {
+    const lines = n.children.map((c) => attempt(() => {
+      if (c.broken) echo();
       if (c.tokens[0]?.str === undefined) fail(c, 'Each line of a terminal is text in quotes, such as: "02:14 anna in"');
       const l = line(c, { opts: ['id'], skip: 0 });
       if (l.texts.length > 1 || l.words.length) fail(c, 'After the text you can only add id=NAME and when CONDITION.');
@@ -390,10 +461,10 @@ export function compile(files) {
       if (named.has(l.opt.id)) fail(c, `There is already a line with id=${l.opt.id} here.`);
       if (l.opt.id) named.add(l.opt.id);
       return { id: l.opt.id, text: fill(l.texts[0], c, ctx), when: l.when };
-    });
+    }));
     if (!lines.length) fail(n, 'This terminal is empty. Put its lines underneath, each in quotes.');
     game.terminals[id] = { id, title, lines };
-  }
+  });
 
   // ---- room layouts ----
   // A room draws its own art, or takes it from a layout or another room with like=NAME.
@@ -401,22 +472,31 @@ export function compile(files) {
   const arts = new Map();
   function checkArt(c) {
     if (c.rows.length !== ROWS) fail(c, `A room has ${ROWS} rows, and this one has ${c.rows.length}.`);
-    c.rows.forEach((r, i) => {
+    all(c.rows, (r, i) => {
       if (r.length !== COLS) fail(c, `Row ${i} of this room is ${r.length} wide. It should be ${COLS}.`);
-      for (const ch of r) if (!game.tiles[ch]) fail(c, `Row ${i} uses "${ch}", but there is no tile for it.`);
+      for (const ch of r) if (missing('tile', ch)) fail(c, `Row ${i} uses "${ch}", but there is no tile for it.`);
     });
     return c.rows;
   }
-  for (const [id, n] of nodes.layout) { if (nodes.room.has(id)) fail(n, `There is already a room called "${id}", so call this layout something else.`); checkArt(n); }
+  const badArt = new Set();
+  for (const [id, n] of nodes.layout) attempt(() => { if (nodes.room.has(id)) fail(n, `There is already a room called "${id}", so call this layout something else.`); checkArt(n); }, () => badArt.add(id));
   const ROOM_OPTS = { opts: ['maze', 'exit', 'like', 'doors', 'wall', 'flip'], flags: ['dark'], skip: 2 };
   function artOf(id, from) {
+    if (badArt.has(id)) echo();
+    try { return drawn(id, from); } catch (e) { badArt.add(id); throw e; }
+  }
+  function drawn(id, from) {
     if (nodes.layout.has(id)) return nodes.layout.get(id).rows;
     if (arts.has(id)) { if (!arts.get(id)) fail(from, 'These rooms copy each other in a circle, so none of them has any art.'); return arts.get(id); }
     arts.set(id, null);
-    const n = nodes.room.get(id), { opt } = line(n, ROOM_OPTS), own = n.children.find((c) => c.tokens[0]?.word === 'art');
+    const n = nodes.room.get(id);
+    if (n.broken) echo();
+    const { opt } = line(n, ROOM_OPTS), own = n.children.find((c) => c.tokens[0]?.word === 'art');
     if (opt.like && own) fail(own, 'This room already takes its art from like=, so it can\'t have art of its own.');
+    // A misspelled "art" is told of where it stands.
+    if (!opt.like && !own && problems.length && n.children.some((c) => c.broken || guess(c.tokens[0]?.word, ['art']))) echo();
     if (!opt.like && !own) fail(n, 'This room has no art. Draw some, or copy a layout with like=NAME.');
-    if (opt.like && !nodes.layout.has(opt.like) && !nodes.room.has(opt.like)) fail(n, `There is no layout or room called "${opt.like}".${guess(opt.like, [...nodes.layout.keys(), ...nodes.room.keys()])}`);
+    if (opt.like && !nodes.layout.has(opt.like) && missing('room', opt.like)) fail(n, `There is no layout or room called "${opt.like}".${guess(opt.like, [...nodes.layout.keys(), ...nodes.room.keys()])}`);
     let rows = (own ? checkArt(own) : artOf(opt.like, n)).map((r) => [...r]);
     if (opt.flip) {
       if (!['across', 'down', 'both'].includes(opt.flip)) fail(n, 'flip= can be across, down or both.');
@@ -432,21 +512,22 @@ export function compile(files) {
         if (keep.includes(side)) { if (!open.length) fail(n, `This layout has no way out going ${side}.`); } else for (const [x, y] of open) rows[y][x] = wall;
       }
     }
-    for (const c of n.children) if (c.tokens[0]?.word === 'put') {
+    all(n.children.filter((c) => c.tokens[0]?.word === 'put'), (c) => {
+      if (c.broken) echo();
       const next = tilePatch(c.tokens.slice(1), c, ctx, 'put X Y "P"  or  put X Y WIDTH HEIGHT "P"');
       rows = rows.map((r, y) => r.map((ch, x) => next(ch, x, y) || ch));
-    }
+    });
     arts.set(id, rows.map((r) => r.join('')));
     return arts.get(id);
   }
 
   // ---- rooms ----
   const ACTOR_OPTS = ['id', 'appears', 'sprite', 'palette'];
-  for (const [id, n] of nodes.room) {
-    const head = line(n, ROOM_OPTS);
+  define('room', (id, n) => {
+    const head = attempt(() => line(n, ROOM_OPTS)) || { opt: {} };
     here = id;
-    const room = { id, art: artOf(id, n), actors: [], warps: [], events: [], dark: !!head.opt.dark };
-    if (head.opt.maze) { room.maze = head.opt.maze.split(',').map((d) => direction(d, n)); room.exit = head.opt.exit && direction(head.opt.exit, n); }
+    const room = { id, art: null, actors: [], warps: [], events: [], dark: !!head.opt.dark };
+    if (head.opt.maze) attempt(() => { room.maze = head.opt.maze.split(',').map((d) => direction(d, n)); room.exit = head.opt.exit && direction(head.opt.exit, n); });
     game.rooms[id] = room;
     const add = (c, spec, l) => {
       if (l.opt.id) { spec.id = l.opt.id; ids.add(l.opt.id); }
@@ -513,6 +594,7 @@ export function compile(files) {
       bush: (c) => { if (!nodes.sprite.has('bush') && !/sprite=/.test(c.text)) need1('sprite', 'bush', c); simple('bush', ['fires'])(c); },
       falsewall: (c) => {
         const l = line(c, { opts: ['tile', 'id'] }), tile = l.opt.tile || 'X';
+        if (nodes.tile.has(tile)) ctx.needTile(tile, c);
         if (!game.tiles[tile]?.sprites) fail(c, `There is no tile "${tile}" to look like.`);
         add(c, { type: 'falsewall', ...xy(l, c), tile }, l);
       },
@@ -540,7 +622,7 @@ export function compile(files) {
         const e = { on: ev, once: !!l.opt.once, when: l.when, script: compileBlock(c.children, ctx) };
         if (ev === 'step') Object.assign(e, xy({ words: rest }, c), { w: rest[2] ? num(rest[2], c, 'Width') : 1, h: rest[3] ? num(rest[3], c, 'Height') : 1 });
         if (ev === 'hour' && rest.length) {
-          if (!game.clock) fail(c, 'This game has no clock. Add a line to its game block: clock');
+          if (!ctx.clock) fail(c, 'This game has no clock. Add a line to its game block: clock');
           e.hour = num(rest[0], c, 'The hour');
           if (e.hour < 0 || e.hour > 23 || e.hour % 1) fail(c, 'The hour goes from 0, for midnight, to 23.');
         }
@@ -549,22 +631,24 @@ export function compile(files) {
           e.weather = rest[0];
         }
         if (ev === 'loop') {
+          if (!room.maze && /\bmaze=/.test(n.text)) echo();
           if (!room.maze) fail(c, '"on loop" is for a room with a maze=.');
           e.times = rest[0] ? num(rest[0], c, 'The number of loops') : 1;
         }
         room.events.push(e);
       },
     });
+    room.art = attempt(() => artOf(id, n)); // last, to know of mistakes in the lines above
     const waits = room.actors.find((a) => [a.appears, a.opens, a.after].includes('clear'))?.node || n.children.find((c) => c.tokens[0]?.word === 'on' && c.tokens[1]?.word === 'clear');
     const beatable = room.actors.some((a) => a.wakes || (a.type.startsWith('enemy:') && !game.enemies[a.type.slice(6)].invincible && !behaviors[game.enemies[a.type.slice(6)].behavior].invincible));
     const scripted = (nodes) => nodes.some((c) => ['spawn', 'run', 'signal'].includes(c.tokens[0]?.word) || scripted(c.children));
     if (waits && !beatable && !scripted(n.children)) warn(waits, 'This waits for the room to be cleared, but there is nothing here to beat.');
     here = null;
-  }
+  });
 
   // ---- maps ----
   game.spots = {};
-  for (const [id, n] of nodes.map) {
+  define('map', (id, n) => {
     const l = line(n, { opts: ['music', 'dungeon', 'goal', 'remembers', 'weather'], flags: ['dungeon', 'snow', 'outdoors'], skip: 2 });
     if (l.opt.music) ctx.need('song', l.opt.music, n);
     const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {}, dungeon: l.opt.dungeon === true ? id : l.opt.dungeon || '', goal: l.opt.goal, outdoors: !!l.opt.outdoors, weather: null, remembers: l.opt.remembers === 'all' ? Infinity : num(l.opt.remembers ?? '8', n, 'remembers') };
@@ -578,26 +662,29 @@ export function compile(files) {
       if (num(odds, n, `How likely ${kind} is`) <= 0) fail(n, `How likely ${kind} is should be more than 0.`);
       return [kind, +odds];
     });
-    children(n, {
+    const fine = children(n, {
       row: (c) => {
-        map.rooms.push(c.text.replace(/\/\/.*$/, '').trim().split(/\s+/).slice(1).map((r, rx) => {
+        let whole = true;
+        map.rooms.push(c.text.replace(/\/\/.*$/, '').trim().split(/\s+/).slice(1).map((r, rx) => attempt(() => {
           if (r === '-') return null;
           ctx.need('room', r, c);
           if (game.spots[r]) fail(c, `The room "${r}" is already used in a map. Each room has one place.`);
           game.spots[r] = { map: id, rx, ry: map.rooms.length };
           return r;
-        }));
+        }, () => { whole = false; return null; })));
+        if (!whole) echo();
       },
       recolor: (c) => c.tokens.slice(1).forEach((t) => { if (!t.key) fail(c, 'Write it as: recolor OLD=NEW'); map.recolor[pal(t.key, c)] = pal(t.value, c); }),
     });
-    if (!map.rooms.length) fail(n, 'This map has no rows of rooms.');
-  }
+    map.gaps = !fine; // a mistake left a room out, so nothing can be said about what's next to what
+    if (fine && !map.rooms.length) fail(n, 'This map has no rows of rooms.');
+  });
 
   // ---- the game block ----
-  const g = line(gameNode);
-  game.title = g.texts[0] || fail(gameNode, 'Give the game a title in quotes.');
+  if (!gameNode.broken) attempt(() => { game.title = line(gameNode).texts[0] || fail(gameNode, 'Give the game a title in quotes.'); });
   game.hero = { pal: 'hero', swordPal: 'steel', weapon: 'sword', shield: 1, wakes: 6 };
   children(gameNode, {
+    engine: (c) => { if (c.tokens.length !== 2 || !isVersion(c.tokens[1].word)) fail(c, `Write the engine version this game needs, such as: engine ${VERSION.replace(/\.0$/, '')}`); }, // tooOld has compared it
     subtitle: (c) => { game.subtitle = line(c).texts[0] || ''; },
     music: (c) => { game.titleMusic = c.tokens[1]?.word; ctx.need('song', game.titleMusic, c); },
     start: (c) => { game.start = ctx.place(c.tokens.slice(1), c); },
@@ -614,25 +701,42 @@ export function compile(files) {
     begin: (c) => { game.begin = compileBlock(c.children, ctx); },
   });
   // Places to jump to while testing, in story order. Each one's script says what the hero gained since the one before.
-  game.jumps = jumpNodes.map((n) => {
+  game.jumps = jumpNodes.map((n) => attempt(() => {
+    const script = compileBlock(n.children, ctx);
+    if (n.broken) echo();
     const l = line(n);
     if (!l.texts[0] || l.texts[0].length > 24) fail(n, 'Name the place in 24 letters or fewer: jump "The dark cave" cave 7 8 up');
-    return { label: l.texts[0], at: ctx.place(l.words.map((word) => ({ word })), n), script: compileBlock(n.children, ctx) };
-  });
-  if (!game.start) fail(gameNode, 'Say where the game starts: start ROOM X Y');
-  if (!game.hero.down) fail(gameNode, 'Add a hero line, such as: hero sprites=hero palette=hero');
+    return { label: l.texts[0], at: ctx.place(l.words.map((word) => ({ word })), n), script };
+  }));
+  const says = (word) => !gameNode.at || gameNode.children.some((c) => c.tokens[0]?.word === word || guess(c.tokens[0]?.word, [word]));
+  if (!says('start')) attempt(() => fail(gameNode, 'Say where the game starts: start ROOM X Y'));
+  if (!says('hero')) attempt(() => fail(gameNode, 'Add a hero line, such as: hero sprites=hero palette=hero'));
   if (game.title.length > 45 || game.title.split(' ').some((x) => x.length > 15)) warn(gameNode, 'The title is too long for big letters, so it will be drawn small.');
 
   // The hero's first weapon is a sword, whatever its item block says.
   if (game.items[game.hero.weapon]) game.items[game.hero.weapon].kind = 'sword';
 
   // ---- checks that need the whole game ----
+  if (problems.length) {
+    // Something in a line that couldn't be read still counts as being there, so that it isn't called missing.
+    for (const c of [...nodes.room.values(), ...stray].flatMap((n) => n.children)) for (const t of c.tokens) if (t.key === 'id') ids.add(t.value);
+  }
+  const mapped = !stray.length && [...nodes.map.keys()].every((id) => game.maps[id] && !game.maps[id].gaps);
   const solid = (room, x, y) => game.tiles[game.rooms[room].art[y][x]].solid;
-  for (const [p, n] of places) {
+  for (const [p, n] of places) attempt(() => {
+    if (!game.spots[p.room] && !mapped) echo();
     if (!game.spots[p.room]) fail(n, `The room "${p.room}" isn't placed in any map.`);
     if (solid(p.room, p.x, p.y) && !changed.has(p.room)) fail(n, `${p.room} ${p.x} ${p.y} is inside a solid tile, so nobody can arrive there.`);
+  });
+  for (const [id, n] of wantIds) attempt(() => { if (!ids.has(id)) fail(n, `Nothing has id=${id}.${guess(id, ids)}`); });
+  for (const [id, room] of Object.entries(game.rooms)) {
+    const { map, rx, ry } = game.spots[id] || {}, { maze, exit } = room;
+    if (!maze || !map || game.maps[map].gaps) continue;
+    for (const d of [maze.at(-1), exit]) if (d && !game.maps[map].rooms[ry + DIRS[d][1]]?.[rx + DIRS[d][0]]) attempt(() => fail(nodes.room.get(id), `This maze lets the hero out going ${d}, but there is no room that way.`));
   }
-  for (const [id, n] of wantIds) if (!ids.has(id)) fail(n, `Nothing has id=${id}.${guess(id, ids)}`);
+  if (problems.length) giveUp();
+
+  // ---- likely mistakes, in a game that works ----
   for (const [v, n] of reads) if (!writes.has(v)) warn(n, `"${v}" is checked but never set.${guess(v, writes) || (v in CLOCK_WORDS ? ' For the time of day, add a clock line to the game block.' : '')}`);
   for (const [id, n] of nodes.quest) if (!begun.has(id)) warn(n, `Nothing starts the quest "${id}". Where the hero is asked to do it, add: quest ${id}`);
   for (const [id, n] of nodes.clue) if (!clued.has(id)) warn(n, `Nothing finds the clue "${id}". Where the hero comes across it, add: clue ${id}`);
@@ -651,10 +755,6 @@ export function compile(files) {
     if (!id) return;
     const right = row[rx + 1], below = map.rooms[ry + 1]?.[rx];
     const bad = (other, list) => list.length && !changed.has(id) && !changed.has(other) && warn(nodes.room.get(id), `The edge between "${id}" and "${other}" doesn't line up at ${list.join(', ')}.`);
-    if (game.rooms[id].maze) {
-      const last = game.rooms[id].maze.at(-1), go = (d) => map.rooms[ry + DIRS[d][1]]?.[rx + DIRS[d][0]];
-      for (const d of [last, game.rooms[id].exit]) if (d && !go(d)) fail(nodes.room.get(id), `This maze lets the hero out going ${d}, but there is no room that way.`);
-    }
     // A maze sends the hero round again, so its edges need not match.
     const loops = (other) => game.rooms[id].maze || game.rooms[other].maze;
     if (right && !loops(right)) bad(right, [...Array(ROWS).keys()].filter((y) => solid(id, 15, y) !== solid(right, 0, y)).map((y) => `row ${y}`));

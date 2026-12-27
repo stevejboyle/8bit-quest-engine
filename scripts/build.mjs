@@ -3,17 +3,19 @@
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { gameFiles } from './files.mjs';
+import { explain, gameFiles } from './files.mjs';
 import { compile } from '../quest/compile.js';
 
 const read = (f) => readFile(new URL('../' + f, import.meta.url), 'utf8');
 const sources = process.argv.length > 2 ? process.argv.slice(2) : ['game'], games = [];
 let game;
 for (const s of sources) {
-  const files = await gameFiles(s), made = compile(files);
-  made.warnings.forEach((w) => console.log('Check: ' + w));
-  game ||= made.game;
-  games.push({ folder: basename(s).replace(/\.\w+$/, ''), files });
+  try {
+    const files = await gameFiles(s), made = compile(files);
+    made.warnings.forEach((w) => console.log('Check: ' + w));
+    game ||= made.game;
+    games.push({ folder: basename(s).replace(/\.\w+$/, ''), files });
+  } catch (e) { explain(e); }
 }
 const { folder } = games[0];
 

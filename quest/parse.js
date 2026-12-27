@@ -22,7 +22,8 @@ export function tokens(text, at) {
     if (!text.slice(i).trim()) break;
     re.lastIndex = i;
     const m = re.exec(text);
-    if (!m) throw new QuestError(text.slice(i).includes('"') ? 'A quoted text is missing its closing quote mark.' : `I can't read "${text.slice(i).trim()}".`, at);
+    // `got` is the part of the line before the trouble.
+    if (!m) throw Object.assign(new QuestError(text.slice(i).includes('"') ? 'A quoted text is missing its closing quote mark.' : `I can't read "${text.slice(i).trim()}".`, at), { got: out });
     const end = re.lastIndex, span = { from: i + /^\s*/.exec(m[0])[0].length, end };
     i = end;
     if (m[1]) out.push({ key: m[1], value: m[2][0] === '"' ? un(m[2].slice(1, -1)) : m[2], ...span });
@@ -32,16 +33,17 @@ export function tokens(text, at) {
   return out;
 }
 
-export function parseTree(source, file) {
+// `report` is given each mistake. If it doesn't throw, reading carries on, and a line that couldn't be read whole, or placed for certain, is marked `broken`.
+export function parseTree(source, file, report = (e) => { throw e; }) {
   const root = { children: [], indent: -1 };
   const stack = [root];
-  let raw = null;
+  let raw = null, tabs = false;
   source.split(/\r?\n/).forEach((full, n) => {
     const at = { file, line: n + 1 };
     if (!full.trim()) return;
     const lead = /^[ \t]*/.exec(full)[0];
-    if (lead.includes('\t')) throw new QuestError('Use spaces, not tabs, at the start of a line.', at);
-    const indent = lead.length;
+    if (lead.includes('\t')) { tabs = true; report(new QuestError('Use spaces, not tabs, at the start of a line.', at)); }
+    let indent = lead.replaceAll('\t', '  ').length;
     if (raw) {
       if (indent > raw.indent) { raw.rows.push(full.trim()); return; }
       raw = null;
@@ -49,8 +51,17 @@ export function parseTree(source, file) {
     if (full.trim().startsWith('//')) return;
     while (stack[stack.length - 1].indent >= indent) stack.pop();
     const parent = stack[stack.length - 1];
-    if (parent.children.length && parent.children[0].indent !== indent) throw new QuestError('This line is indented differently from the lines around it.', at);
-    const node = { at, indent, text: full.trim(), tokens: tokens(full.trim(), at), children: [] };
+    let broken = false;
+    const beside = parent.children[0]?.indent ?? indent;
+    if (beside !== indent) {
+      // A run of lines that are all out by the same amount is one mistake.
+      if (parent.odd !== indent && !tabs) report(new QuestError('This line is indented differently from the lines around it.', at));
+      parent.odd = indent;
+      broken = !tabs;
+      indent = beside;
+    } else parent.odd = null;
+    const node = { at, indent, text: full.trim(), tokens: [], children: [], broken };
+    try { node.tokens = tokens(node.text, at); } catch (e) { node.tokens = e.got; node.broken = true; report(e); }
     parent.children.push(node);
     stack.push(node);
     if (RAW.has(node.tokens[0]?.word)) { node.rows = []; raw = node; }

@@ -14,7 +14,7 @@ button:disabled { opacity: .45; cursor: default; }
 #run { background: var(--gold); }
 #bezel { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; background: var(--glass); border-radius: 10px; overflow: hidden; }
 canvas { image-rendering: pixelated; display: block; outline: none; position: absolute; }
-#problem { position: absolute; margin: 16px; padding: 16px; background: #fff; color: #8c1024; border-radius: 8px; z-index: 1; }
+#problem { position: absolute; max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow: auto; white-space: pre-wrap; box-sizing: border-box; margin: 16px; padding: 16px; background: #fff; color: #8c1024; border-radius: 8px; z-index: 1; }
 #trouble { margin: 0; padding: 8px 12px; background: #fff; color: #8c1024; border-radius: 8px; font-size: 14px; }
 #keys { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; justify-content: center; font-size: 14px; }
 kbd { font: 600 13px/1 "Work Sans", system-ui, sans-serif; background: #fff; border-radius: 5px; padding: 3px 7px; box-shadow: 0 2px 0 var(--edge); display: inline-block; }

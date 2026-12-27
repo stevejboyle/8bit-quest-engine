@@ -87,7 +87,7 @@ Read [docs/SCRIPTING.md](docs/SCRIPTING.md), then change something in `game/vill
 To start a new game, make a folder next to `game/` with its own `main.quest`, and play it at http://localhost:8080/?game=FOLDER. It can include any file from `game/`, such as the art and the arsenal. The guide has a tiny complete game to begin from.
 
 ```
-npm run check      # check the scripts for mistakes
+npm run check      # list every mistake in the scripts, and show the engine's version
 npm test           # test the script language
 ```
 
@@ -104,13 +104,19 @@ If you zip a folder by hand, put in every file it includes, because a package ca
 
 Progress isn't stored in the package. Opening a newer version of a game and choosing **Replace** keeps your progress.
 
+## Versions
+
+The engine's version is in `package.json` and `quest/version.js`. A game can [say which version it needs](docs/SCRIPTING.md#saying-which-engine-a-game-needs), and an older engine then asks to be updated instead of listing mistakes. Opening such a package on the page leaves the games already there as they were. Games that don't say play as before.
+
+When you add something to the script language, raise the middle number in both files.
+
 ## Layout
 
 | Folder | Holds |
 |---|---|
 | `game/` | The demo, all in script, and `arsenal.quest`, a kit of tools, enemies and bosses for any game |
 | `workshop/` | The test area |
-| `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands, `edit.js` makes the room editor's changes, `pack.js` reads and writes packages |
+| `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands, `edit.js` makes the room editor's changes, `pack.js` reads and writes packages, `version.js` compares versions |
 | `main.js`, `rooms.js`, `shelf.js`, `library.js`, `sync.js` | The page: the player and script editor, the room editor, the Games panel, where opened games are kept, and sharing them and progress through the server |
 | `engine/` | Rooms, hero, enemies, drawing, sound, input, menus, codes and terminals, saving |
 | `scripts/` | The commands: `serve`, `check`, `pack` and `build`. `store.mjs` is the server's side of keeping games and progress |

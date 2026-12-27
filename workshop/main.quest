@@ -10,6 +10,7 @@ include "sky.quest"
 include "codes.quest"
 
 game "The Workshop"
+  engine 0.2
   subtitle "One of everything"
   music title
   start hall 7 8 up

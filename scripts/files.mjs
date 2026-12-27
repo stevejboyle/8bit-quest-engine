@@ -19,3 +19,9 @@ export async function gameFiles(source) {
   await gather(ENTRY, async (n) => { if (!Object.hasOwn(files, n)) throw new Error('missing'); return files[n]; });
   return files;
 }
+// Prints what is wrong with a game's scripts and stops. Anything else is a fault in the engine, so that is thrown on.
+export function explain(e) {
+  if (!e.plain) throw e;
+  console.error(e.problems?.length > 1 ? e.message : 'Problem: ' + e.message);
+  process.exit(1);
+}

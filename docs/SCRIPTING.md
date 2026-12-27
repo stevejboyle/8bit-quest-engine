@@ -2,7 +2,7 @@
 
 A game is a set of `.quest` text files. Each game has its own folder, or is packed into one `.qpkg` file. The engine starts at its `main.quest` and reads whatever that includes. Order doesn't matter, and you can split things over as many files as you like: one per chapter works well.
 
-**Trying changes.** On the game page press **Edit**. **Rooms** lets you [draw rooms with the mouse](#drawing-rooms-with-the-mouse), and **Script** shows the text itself. Change something and press **Run** (Ctrl or Cmd + Enter in the script). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser.
+**Trying changes.** On the game page press **Edit**. **Rooms** lets you [draw rooms with the mouse](#drawing-rooms-with-the-mouse), and **Script** shows the text itself. Change something and press **Run** (Ctrl or Cmd + Enter in the script). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser. Fix the first problem on a list first: now and then a later one is only a result of it.
 
 **Testing.** God mode keeps you alive while you try things. Pause, then blow on the cartridge: Up, B, B, B, Down, Start. The same code switches it off. It can also take you straight to any part of a game that lists places to go: see [Jumping about while testing](#jumping-about-while-testing).
 
@@ -13,7 +13,7 @@ A game is a set of `.quest` text files. Each game has its own folder, or is pack
 - Indent with spaces. Lines indented under another line belong to it.
 - Text goes in `"quotes"`. Names are letters, numbers and `_`.
 - `//` starts a comment.
-- Mistakes stop the game from loading and name the file and line.
+- Mistakes stop the game from loading. You get a list of everything wrong, with the file and line of each.
 
 ## A tiny complete game
 
@@ -75,10 +75,24 @@ More lines for this block, all optional:
 
 | Line | Does |
 |---|---|
+| `engine 0.2` | The oldest engine that can play this game. See [Saying which engine a game needs](#saying-which-engine-a-game-needs) |
 | `autosave` | Saves on entering each room. The title screen then checks before a new game replaces an old one |
 | `snow` | Snow falls on the title and the ending |
 | `fallen "Text"` | A line for the screen after a fall |
 | `clock` | Time passes, with day and night. See [Time and weather](#time-and-weather) |
+
+### Saying which engine a game needs
+
+```
+game "Title"
+  engine 0.2
+```
+
+If someone opens the game in an older engine, they're told to update it, instead of getting a list of words that engine doesn't know. Put in the version you made the game with. `npm run check` ends with it, and it's the `version` in `package.json`. `0.2` and `0.2.0` mean the same.
+
+The line is optional. A game without it plays in any engine that knows everything in its script. If one uses a word the engine doesn't know, the list of problems also says that the game may need a newer engine.
+
+Engines from before 0.2 don't know this line either, and call it a mistake.
 
 ## Drawing rooms with the mouse
 
