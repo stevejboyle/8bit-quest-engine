@@ -12,31 +12,53 @@ const TILE = 16;
 const fail = (n, m) => { throw new QuestError(m, n.at); };
 const HAS_LINES = ['ask', 'repeat', 'code', 'terminal'];   // commands with lines of their own underneath
 
+const isElse = (n) => n?.tokens[0]?.word === 'else';
+
+// Mistakes go to `ctx.attempt`, which notes them and carries on, so that one doesn't hide the next.
 export function compileBlock(nodes, ctx) {
   const steps = [];
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
-    if (n.tokens[0]?.str !== undefined) { steps.push(commands.say(n, ctx, n.tokens)); continue; }
-    const word = n.tokens[0]?.word, args = n.tokens.slice(1);
-    if (word === 'else') fail(n, '"else" has no "if" right above it.');
-    if (word === 'if') {
-      const arms = [{ test: expr(args, n, ctx), body: compileBlock(needBody(n), ctx) }];
-      while (nodes[i + 1]?.tokens[0]?.word === 'else') {
+    if (n.tokens[0]?.word === 'if') {
+      const arms = [arm(n, n.tokens.slice(1), ctx)];
+      while (isElse(nodes[i + 1])) {
         const e = nodes[++i], isIf = e.tokens[1]?.word === 'if';
-        if (e.tokens.length > 1 && !isIf) fail(e, 'Write "else" on its own, or "else if ...".');
-        arms.push({ test: isIf ? expr(e.tokens.slice(2), e, ctx) : () => 1, body: compileBlock(needBody(e), ctx) });
-        if (!isIf) break;
+        if (e.tokens.length > 1 && !isIf) ctx.attempt(() => fail(e, 'Write "else" on its own, or "else if ...".'));
+        arms.push(arm(e, isIf ? e.tokens.slice(2) : null, ctx));
+        if (e.tokens.length === 1) break;
       }
       steps.push(async (w, self) => { const a = arms.find((x) => x.test(w.state)); return a && a.body(w, self); });
       continue;
     }
-    const make = Object.hasOwn(commands, word ?? '') && commands[word];
-    if (!make) fail(n, `Unknown command "${word ?? n.text}".${ctx.guess(word, [...Object.keys(commands), 'if', 'else'])}`);
-    if (n.children.length && !HAS_LINES.includes(word)) fail(n.children[0], `"${word}" can't have indented lines under it.`);
-    steps.push(make(n, ctx, args));
+    if (!n.broken) steps.push(ctx.attempt(() => step(n, ctx), () => {
+      const word = n.tokens[0]?.word;
+      // Look for more mistakes underneath, where the lines are sure to be commands.
+      if (word === 'repeat') compileBlock(n.children, ctx);
+      else if (HAS_LINES.includes(word)) for (const c of n.children) compileBlock(c.children, ctx);
+      // A misspelled "if" shouldn't leave its "else" looking lost.
+      else if (!isElse(n) && n.children.length) while (isElse(nodes[i + 1])) i++;
+    }));
   }
   // A step returning 'stop' ends the whole script.
   return async (w, self) => { for (const s of steps) if (await s(w, self) === 'stop') return 'stop'; };
+}
+
+function step(n, ctx) {
+  if (n.tokens[0]?.str !== undefined) return commands.say(n, ctx, n.tokens);
+  const word = n.tokens[0]?.word;
+  if (word === 'else') fail(n, '"else" has no "if" right above it.');
+  const make = Object.hasOwn(commands, word ?? '') && commands[word];
+  if (!make) ctx.unknown(n, `Unknown command "${word ?? n.text}".`, word, [...Object.keys(commands), 'if', 'else']);
+  if (n.children.length && !HAS_LINES.includes(word)) fail(n.children[0], `"${word}" can't have indented lines under it.`);
+  return make(n, ctx, n.tokens.slice(1));
+}
+
+// One branch of an `if`. `toks` is its condition, or null for a plain `else`.
+function arm(n, toks, ctx) {
+  return {
+    test: toks && !n.broken ? ctx.attempt(() => expr(toks, n, ctx)) : () => 1,
+    body: ctx.attempt(() => compileBlock(needBody(n), ctx)),
+  };
 }
 
 function needBody(n) { if (!n.children.length) fail(n, 'Put something indented under this line.'); return n.children; }
@@ -79,14 +101,19 @@ function who(w, name) {
 // Reads the lines under `code` or `terminal`: any number of one kind, such as `answer`, then `wrong` and `leave` at most once.
 function outcomes(n, ctx, kind, read) {
   const out = { hits: [], wrong: null, leave: null };
-  for (const c of n.children) {
+  for (const c of n.children) ctx.attempt(() => {
     const word = c.tokens[0]?.word;
-    if (word === kind) { out.hits.push({ ...read(c), body: compileBlock(c.children, ctx) }); continue; }
+    if (word === kind) {
+      const body = compileBlock(c.children, ctx);
+      out.hits.push(c.broken ? null : ctx.attempt(() => ({ ...read(c), body })));
+      return;
+    }
+    if (c.broken) return;
     if (word !== 'wrong' && word !== 'leave') fail(c, `Only ${kind}, wrong and leave lines can go under "${n.tokens[0].word}".${ctx.guess(word, [kind, 'wrong', 'leave'])}`);
     if (c.tokens.length > 1) fail(c, `Write "${word}" on its own, with what happens indented under it.`);
     if (out[word]) fail(c, `There is already a "${word}" here.`);
     out[word] = compileBlock(needBody(c), ctx);
-  }
+  });
   return out;
 }
 
@@ -108,14 +135,15 @@ export const commands = {
   ask(n, ctx, args) {
     if (args.length !== 1 || args[0].str === undefined) fail(n, 'Write it as: ask "Question?"');
     const q = fill(args[0].str, n, ctx);
-    const opts = needBody(n).map((o) => {
+    const opts = needBody(n).map((o) => ctx.attempt(() => {
+      if (o.broken) return null;
       if (o.tokens[0]?.word !== 'option' || o.tokens[1]?.str === undefined) fail(o, 'Only option "Answer" lines can go under "ask".');
       if (o.tokens[1].str.length > 24) fail(o, 'Keep an option to 24 letters or fewer, so it fits.');
       ctx.checkText(o.tokens[1].str, o);
       const extra = o.tokens.slice(2);
       if (extra.length && extra[0].word !== 'when') fail(o, 'After the answer you can only add: when <condition>');
       return { label: o.tokens[1].str, when: extra.length ? expr(extra.slice(1), o, ctx) : null, body: compileBlock(o.children, ctx) };
-    });
+    }, () => { compileBlock(o.children, ctx); }));
     if (opts.length > 6) fail(n, 'A question can have 6 options at most.');
     return async (w, self) => {
       const open = opts.filter((o) => !o.when || o.when(w.state));

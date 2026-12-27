@@ -8,6 +8,7 @@ import { behaviors } from '../engine/behaviors.js';
 import { reader } from '../scripts/files.mjs';
 import { readPack, writePack, titleOf, fileName } from '../quest/pack.js';
 import { newState, noRoomFor } from '../engine/state.js';
+import { VERSION, newer, wanted } from '../quest/version.js';
 import { wrap } from '../engine/ui.js';
 import { parseChannel } from '../engine/audio.js';
 
@@ -66,7 +67,7 @@ test('a missing include names the line that asked for it', async () => {
 
 test('scripts run in order, branch, loop and stop', async () => {
   const said = [], w = { state: { items: {}, vars: {}, coins: 7 }, say: async (t) => { said.push(t); } };
-  const ctx = { guess: () => '', condition: (toks, n) => ({ test: parseExpr(toks, n.at) }), need: () => ({}), readsVar() {}, writesVar() {}, checkText() {}, needId() {} };
+  const ctx = { guess: () => '', attempt: (fn) => fn(), condition: (toks, n) => ({ test: parseExpr(toks, n.at) }), need: () => ({}), readsVar() {}, writesVar() {}, checkText() {}, needId() {} };
   const src = 'set n = 1\nrepeat 3\n  set n = n * 2\nif n == 8 and coins > 5\n  "n is {n}, {coins + 1}"\nelse\n  "wrong"\nstop\n"never"';
   await compileBlock(parseTree(src, 'f'), ctx)(w);
   assert.deepEqual(said, ['n is 8, 8']);
@@ -671,4 +672,77 @@ test('warns about a clue nobody can find', () => assert.match(puzzle().warnings.
 test('clue, code and countdown are still free as names of your own', () => {
   const { game } = compile({ ...files, 'main.quest': files['main.quest'] + '\nscene trial\n  set clue = 1\n  set countdown = 2\n  if clue and countdown == 2\n    set code\n' });
   assert.ok(game.scenes.trial);
+});
+
+// ---- lists of mistakes, and engine versions ----
+const problemsIn = (scripts) => { try { compile(scripts); } catch (e) { assert.ok(e.plain, e.stack); return e; } return assert.fail('this should have had mistakes'); };
+const also = (more, scripts = files) => ({ ...scripts, 'main.quest': `${scripts['main.quest']}\n${more}\n` });
+const needing = (v, more = '') => also(more, swap('main.quest', 'game "Lantern Hollow"\n', `game "Lantern Hollow"\n  engine ${v}\n`));
+
+test('every mistake is listed at once, in order, and the first is where to go', () => {
+  let bad = swap('village.quest', 'set met_elder', 'sett met_elder');
+  bad = { ...bad, 'things.quest': bad['things.quest'].replace('palette=slimeRed', 'palette=slimeRd'), 'wilds.quest': bad['wilds.quest'].replace('T..T........T..T', 'T..T........T..') };
+  const e = problemsIn(bad);
+  assert.equal(e.problems.length, 3);
+  assert.match(e.message, /^3 problems:\nthings\.quest, line \d+: .*slimeRd.*\nvillage\.quest, line \d+: .*sett.*\nwilds\.quest, line \d+: .*15 wide/);
+  assert.equal(e.at.file, 'things.quest');
+});
+test('one mistake reads as it always did', () => {
+  const e = problemsIn(also('scene trial\n  narate "Hi"'));
+  assert.match(e.message, /^main\.quest, line \d+: Unknown command "narate"\. Did you mean "narrate"\?$/);
+  assert.equal(e.problems.length, 1);
+});
+test('mistakes inside branches, answers and characters are all found', () => {
+  const e = problemsIn(also('scene trial\n  if has nothing1\n    give nothing2\n  else\n    give nothing3\n  ask "Well?"\n    option "A"\n      give nothing4\n    option "B" oops\n      give nothing5\n  repeat has nothing6\n    give nothing7\n  "no end'));
+  for (let i = 1; i <= 7; i++) assert.match(e.message, new RegExp(`"nothing${i}"`));
+  assert.match(e.message, /After the answer/);
+  assert.match(e.message, /missing its closing quote/);
+  assert.equal(e.problems.length, 9);
+});
+test('a mistake doesn\'t drag others along', () => {
+  for (const [name, a, b] of [
+    ['village.quest', '  art\n', '  artt\n'],                       // the room isn't said to lack art
+    ['things.quest', 'item smallkey ', 'itm smallkey '],            // nor the key to be missing where it's used
+    ['village.quest', '"Look all you like."', '"Look all you like.'],
+    ['main.quest', '  start home', '  stat home'],
+    ['hollow.quest', 'row -     entry', 'row -     entri'],         // nor "entry" to be off the map
+  ]) assert.equal(problemsIn(swap(name, a, b)).problems.length, 1, b);
+});
+test('the same mistake in many places is told once', () => {
+  const e = problemsIn(also('scene trial\n' + '  give nothing\n'.repeat(9)));
+  assert.equal(e.problems.length, 1);
+  assert.match(e.message, /no item called "nothing"\. \(Also line \d+, line \d+, line \d+, line \d+, and 4 more places\.\)$/);
+});
+test('forgetting the art is one problem, not hundreds', () => {
+  const { 'art.quest': _, ...rest } = files;
+  assert.match(problemsIn(rest).message, /^The engine needs a sprite called "chest"\. Is art\.quest included\?$/);
+});
+test('every missing file is named', async () => {
+  await assert.rejects(gather('a', async (n) => { if (n === 'a') return 'include "b"\ninclude "c"'; throw new Error(); }), /^Error: 2 problems:\na, line 1: .*"b"\.\na, line 2: .*"c"\.$/);
+});
+
+test('versions compare by number, and match package.json', async () => {
+  assert.ok(newer('0.10', '0.9.5') && newer('1', '0.99') && newer('0.2.1', '0.2'));
+  assert.ok(!newer('0.2', '0.2.0') && !newer('0.2.0', '0.10'));
+  assert.equal(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version, VERSION);
+});
+test('a game for a newer engine says so, whatever else it has that this one can\'t read', async () => {
+  const want = new RegExp(`^This game needs engine 99\\.1 or newer, and this is engine ${VERSION.replaceAll('.', '\\.')}\\. Update the engine to play it\\.$`);
+  assert.match(problemsIn(needing('99.1', 'hologram ghost\n  shimmer "')).message, want);
+  await assert.rejects(gather('main.quest', async (n) => { if (n === 'main.quest') return 'include "gone"\ngame "X"\n  engine 99.1 // new'; throw new Error(); }), { message: /needs engine 99\.1/ });
+});
+test('a game that needs this engine or an older one plays', () => {
+  for (const v of [VERSION, '0.1', '0.2 // fine']) assert.equal(compile(needing(v)).game.title, 'Lantern Hollow');
+  assert.match(problemsIn(needing('soon')).message, /Write the engine version this game needs/);
+});
+test('only an engine line in the game block counts', () => {
+  assert.equal(wanted({ a: '// game\nroom x\n  engine 9\n', b: 'game "X"\n  // engine 8\n  subtitle "engine 7"\n\n  engine 3\n' }), '3');
+  assert.equal(wanted(files), null);
+});
+test('a game with no engine line gets a hint about newer engines only for words that aren\'t here', () => {
+  const hint = /\nIf this game was made for a newer engine, update this one, which is engine /;
+  assert.match(problemsIn(also('hologram ghost')).message, hint);
+  assert.match(problemsIn(also('scene trial\n  levitate hero')).message, hint);
+  assert.doesNotMatch(problemsIn(also('scene trial\n  narate "Hi"')).message, hint);
+  assert.doesNotMatch(problemsIn(needing(VERSION, 'hologram ghost')).message, hint);
 });

@@ -1,7 +1,8 @@
 // The Games panel: open packages, switch between games, save them as files and remove them.
 import { library, same, moveIn } from './library.js';
 import { sync } from './sync.js';
-import { readPack, writePack, titleOf, fileName } from './quest/pack.js';
+import { readPack, writePack, titleOf, fileName, PackError } from './quest/pack.js';
+import { tooOld } from './quest/version.js';
 
 const $ = (id) => document.getElementById(id);
 const panel = $('library'), list = $('games'), note = $('note'), question = $('question');
@@ -162,6 +163,8 @@ export function addShelf(page) {
     for (const f of chosen) {
       try {
         const files = await readPack(await f.arrayBuffer()), games = await library.list();
+        // Checked before it can replace a version that works.
+        if (tooOld(files)) throw new PackError(tooOld(files));
         let id = titleOf(files) || f.name.replace(/(\.(qpkg|zip))+$/i, '');
         const twin = games.find((g) => g.id === id);
         if (twin && !same(files, await library.files(twin))) {
