@@ -5,6 +5,7 @@ import { World } from './world.js';
 import { newState, SaveSlot, keysHeld } from './state.js';
 import { floors, chartOf, drawChart } from './chart.js';
 import { snowfall } from './snow.js';
+import { clockText } from './sky.js';
 
 function big(g, str, y, code, scale = 2) {
   g.ctx.save();
@@ -135,6 +136,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
       const tools = own.filter((d) => d.equip), rest = own.filter((d) => !d.equip);
       const spot = (i, y) => [24 + (i % 9) * 23, y + Math.floor(i / 9) * 21];
       g.text('B button', 24, 78, 0x21);
+      if (game.clock) { const t = clockText(w.state); g.text(t, 232 - t.length * 8, 78, 0x10); }
       if (!tools.length) g.text('Nothing yet', 24, 94, 0x00);
       tools.slice(0, 18).forEach((d, i) => {
         const [x, y] = spot(i, 92);

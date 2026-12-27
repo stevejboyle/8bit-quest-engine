@@ -6,11 +6,13 @@ include "things.quest"
 include "arsenal.quest"
 include "yard.quest"
 include "annex.quest"
+include "sky.quest"
 
 game "The Workshop"
   subtitle "One of everything"
   music title
   start hall 7 8 up
+  clock minutes=6
   hero sprites=hero palette=hero weapon=sword weaponpalette=steel
   begin
     give sword quietly
@@ -437,11 +439,14 @@ room hall
       option "Where is everything?"
         say "Puzzles are on this floor. Foes are one room up, and bosses are in the two rows above that."
         say "The yard is outside, to the south. It has a raft, a maze and things to burn."
+        say "The stairs down here on the left go to Fairlight, for night and weather."
       option "Nothing"
         say "Mind your fingers."
   sign 11 3 "UP: foes, then bosses. LEFT: the dark. RIGHT: ladder, gates and false walls. DOWN: the yard."
   sign 13 8 "Down these stairs is the annex: changing ground, copied rooms, and walls with two sides."
   stairs 11 9 -> campsite 7 4 down
+  sign 2 8 "Down these stairs is Fairlight: day, night, rain, storms, fog and snow."
+  stairs 4 9 -> green 7 8 up
   warp 7 11 wide -> garden 7 3 down
 
 room crossing

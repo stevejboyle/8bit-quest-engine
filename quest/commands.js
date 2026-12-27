@@ -1,8 +1,9 @@
 // The story commands: what can go inside a character, an event or a scene.
 // Each entry checks its line while the file loads, then returns an async function that runs it.
-import { QuestError, parseExpr, READ_ONLY } from './parse.js';
+import { QuestError, parseExpr, READ_ONLY, CLOCK_WORDS } from './parse.js';
 import { DIRS } from '../engine/input.js';
 import { addKeys } from '../engine/state.js';
+import { WEATHERS } from '../engine/sky.js';
 
 const TILE = 16;
 const fail = (n, m) => { throw new QuestError(m, n.at); };
@@ -36,11 +37,7 @@ export function compileBlock(nodes, ctx) {
 
 function needBody(n) { if (!n.children.length) fail(n, 'Put something indented under this line.'); return n.children; }
 function expr(toks, n, ctx) {
-  const uses = { items: [], vars: [], max: (id) => ctx.item(id).max };
-  const f = parseExpr(toks, n.at, uses);
-  uses.items.forEach((id) => ctx.need('item', id, n));
-  uses.vars.forEach((v) => ctx.readsVar(v, n));
-  return f;
+  return ctx.condition(toks, n).test;
 }
 const words = (args, n, min, max, form) => {
   const w = args.map((a) => a.word);
@@ -142,6 +139,7 @@ export const commands = {
     const name = args[0]?.word ?? args[0]?.key;
     if (!name || !/^[A-Za-z]\w*$/.test(name)) fail(n, 'Write it as: set NAME  or  set NAME = VALUE');
     if (READ_ONLY.has(name)) fail(n, `"${name}" is built in. Use give, take, heal or hurt to change it.`);
+    if (ctx.clock && Object.hasOwn(CLOCK_WORDS, name)) fail(n, `"${name}" is built in. Use time to change it.`);
     ctx.writesVar(name);
     let value = () => 1;
     if (args[0].key) value = expr([{ word: args[0].value }, ...args.slice(1)], n, ctx);
@@ -175,6 +173,24 @@ export const commands = {
   // light: lights up a dark room until the hero leaves. darken puts it out again.
   light(n, ctx, args) { words(args, n, 0, 0, 'light'); return async (w) => { w.lit = true; }; },
   darken(n, ctx, args) { words(args, n, 0, 0, 'darken'); return async (w) => { w.lit = false; }; },
+  // time 20  or  time dawn  or  time dusk, with an optional `quietly`: moves on to that hour. time stop and time go hold the clock.
+  time(n, ctx, args) {
+    const form = 'time 20  or  time dawn  or  time dusk  or  time stop  or  time go';
+    if (!ctx.clock) fail(n, 'This game has no clock. Add a line to its game block: clock');
+    const quiet = args.at(-1)?.word === 'quietly', [to] = words(quiet ? args.slice(0, -1) : args, n, 1, 1, form);
+    if (to === 'stop' || to === 'go') return async (w) => { w.state.clockStopped = to === 'stop'; };
+    const hour = to === 'dawn' || to === 'dusk' ? ctx.clock[to] : number(to, n);
+    if (hour > 23 || hour % 1) fail(n, 'The hour goes from 0, for midnight, to 23.');
+    return async (w) => { if (quiet) w.skipTo(hour); else await w.engine.transition(() => w.skipTo(hour)); };
+  },
+  // weather rain  or  weather back, with an optional `in MAP`. It stays that way until `weather back`.
+  weather(n, ctx, args) {
+    const [kind, where, map] = words(args, n, 1, 3, 'weather rain  or  weather rain in MAP  or  weather back');
+    if (kind !== 'back' && !WEATHERS.includes(kind)) fail(n, `"${kind}" isn't a kind of weather. Use ${WEATHERS.join(', ')}, or back.${ctx.guess(kind, WEATHERS)}`);
+    if (where && (where !== 'in' || !map)) fail(n, 'Put the map last: weather rain in MAP');
+    if (map) ctx.need('map', map, n);
+    return async (w) => { const id = map || w.mapId; if (kind === 'back') delete w.state.skies[id]; else w.state.skies[id] = kind; };
+  },
   // change X Y "."  or  change X Y WIDTH HEIGHT "."  or  change "~" "."  or  change back, with an optional `in ROOM` at the end
   change(n, ctx, args) {
     let room = null;

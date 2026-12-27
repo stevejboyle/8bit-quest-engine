@@ -3,12 +3,13 @@ export const SAVE_VERSION = 1;
 
 // `at` is where the player is, `checkpoint` is where they come back after falling, and `entrance` is where they came into this map or dungeon.
 // `terrain` holds the tiles that scripts have changed, by room.
+// `clock` is added by a game that has one. `skies` is the weather scripts have set, by map, and `seed` picks the rest.
 // hp counts half hearts.
 export function newState(start) {
   return {
     version: SAVE_VERSION, at: { ...start }, checkpoint: { ...start }, entrance: { ...start },
     hp: 6, maxHp: 6, coins: 0, items: {}, equipped: null, flags: {}, vars: {}, seen: {}, frames: 0,
-    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false, terrain: {},
+    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false, terrain: {}, skies: {}, seed: Math.floor(Math.random() * 1e9),
   };
 }
 

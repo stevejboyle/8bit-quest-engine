@@ -78,6 +78,7 @@ More lines for this block, all optional:
 | `autosave` | Saves on entering each room. The title screen then checks before a new game replaces an old one |
 | `snow` | Snow falls on the title and the ending |
 | `fallen "Text"` | A line for the screen after a fall |
+| `clock` | Time passes, with day and night. See [Time and weather](#time-and-weather) |
 
 ## Rooms and maps
 
@@ -100,7 +101,7 @@ Tiles in the demo art (add your own with `tile`, see Art):
 | `T` tree, `^` cliff, `C` cave mouth | `b` bed, `B` shelf, `p` pot, `m` doormat | `P` pillar, `o` dark water |
 | `~` water, `=` bridge | `%` black, solid | `d` dock, for the raft (in `arsenal.quest`) |
 
-Add `snow` to a map line and it snows there.
+Add `snow` to a map line and it snows there. For other weather, and nightfall, see [Time and weather](#time-and-weather).
 
 ### Reusing a layout
 
@@ -156,7 +157,7 @@ In God Mode, the title screen has "Jump to..." and pressing Down on the pause sc
 
 | Line | What it is |
 |---|---|
-| `warp 3 4 -> home 7 8 up` | Takes the hero to another room. `warp 7 9 wide -> ...` covers two tiles |
+| `warp 3 4 -> home 7 8 up` | Takes the hero to another room. `warp 7 9 wide -> ...` covers two tiles. Add `when` at the end for a door that isn't always open |
 | `npc 9 8 "Name" sprites=folk palette=folkRed` | A character. Put what they do underneath, or add a second text. `roam=1` lets them wander, `dir=left` sets their facing |
 | `sign 9 5 "Text"` | A sign. On a solid tile, such as a bookshelf, only the words are added |
 | `chest 5 6 bombs 6` | A chest holding an item, with an optional count. Lines underneath run after it opens |
@@ -180,7 +181,7 @@ Any of these can also take:
 - `sprite=` and `palette=`, to change how it looks. A `sign` with `sprite=lamp` is a lamp the hero can use.
 - `appears=clear`, to stay hidden until an event.
 - `fires=NAME` on a `bush`, `crack`, `block` or `lock`, to send that event when it's burned, blown open, pushed or unlocked. This is how you hide a stairway: `bush 12 3 fires=found`, then `stairs 12 3 -> cellar 7 9 up appears=found`.
-- `when CONDITION` at the end of the line, to be there only if it's true on entering the room.
+- `when CONDITION` at the end of the line, to be there only if it's true on entering the room. Conditions about the time or weather are also checked again whenever those change.
 
 ### Events
 
@@ -198,6 +199,61 @@ Any of these can also take:
 ```
 
 `clear`, `switch` and your own signals fire once for each room and are remembered. If something in the room waits on `clear`, its enemies stay gone afterwards.
+
+## Time and weather
+
+A game has no clock unless you add one to its game block:
+
+```
+game "My Quest"
+  clock minutes=12 dawn=6 dusk=19 starts=8   // these are the values if you just write: clock
+```
+
+`minutes` is how long a whole day takes to play. `starts` is the hour a new game begins. Time stands still while someone talks and on the pause screen, which shows the day and hour. Hours run from 0, midnight, to 23.
+
+```
+map overworld "The Hollow Wilds" music=wilds outdoors weather=clear:6,rain:3,fog
+  row wood village
+```
+
+- `outdoors` means it gets dark there at night. Tiles marked `glow` stay lit.
+- `weather=rain` means it always rains there. A list picks between them, and `clear:6` is six times as likely as `fog`. The weather may turn every three hours, or every two minutes in a game with no clock.
+- The kinds are `clear`, `rain`, `storm`, `fog` and `snow`. They change how a place looks and sounds. What they do to the hero is up to your scripts.
+
+**Conditions.** `hour`, `day` (1 on the first day) and `night` (from `dusk` until `dawn`) work in a game with a clock. `weather rain` is true if it's raining on this map, and `weather rain in overworld` asks about another one.
+
+```
+room village
+  warp 3 4 -> shop 7 8 up when hour >= 8 and hour < 20       // the shop keeps hours
+  on step 3 4 when hour < 8 or hour >= 20
+    narrate "Closed until 8."
+  npc 9 8 "Pip" sprites=folk palette=folkGreen "Off home at dusk!" when not night
+  enemy bat 5 5 when night                                   // comes out after dark
+  enemy shade 8 8 when weather fog
+```
+
+These come and go as the time or weather changes, even while the hero is in the room. An enemy that leaves this way doesn't count as beaten. A condition that also uses `random` is only checked on entering.
+
+**Events**, for as long as the hero is in the room:
+
+```
+  on night                         // night falls. `on day` is dawn
+  on hour 20                       // the clock reaches 8 in the evening
+  on weather rain                  // it starts to rain. `on weather` is any change
+```
+
+**Commands**
+
+| Command | Does |
+|---|---|
+| `time 20` | Fades out and back in at the next 20:00. `time dawn` and `time dusk` work too, such as for a night at an inn. Add `quietly` to skip the fade |
+| `time stop` and `time go` | Holds the clock, and lets it run again |
+| `weather rain` | Sets the weather on this map, until you change it. Add `in MAP` to do it somewhere else |
+| `weather back` | Lets the map's own weather return |
+
+Skipping ahead with `time` runs `on hour`, `on night` and `on day` only if the hour it lands on is the one they wait for, or if it turns night into day or back.
+
+The Workshop has all of this to try: take the stairs on the left of the hall down to Fairlight.
 
 ## Story commands
 
@@ -235,7 +291,7 @@ ask "Buy a tonic?"
 | `run NAME` | Runs a scene |
 | `stop` | Ends this script here |
 
-Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `coins`, `keys`, `health` and `max_health` (both in half hearts), `random 6`, your own names, `and`, `or`, `not`, `== != < > <= >=`, `+ - * / %` and brackets. Division rounds down. Anything never set is 0.
+Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `coins`, `keys`, `health` and `max_health` (both in half hearts), `random 6`, the time and weather (see [above](#time-and-weather)), your own names, `and`, `or`, `not`, `== != < > <= >=`, `+ - * / %` and brackets. Division rounds down. Anything never set is 0.
 
 **Things and health**
 
@@ -264,6 +320,7 @@ Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `co
 | `checkpoint` | The hero comes back here after falling, until they enter another map or dungeon |
 | `spawn slime 5 4` | Brings an enemy into the room |
 | `light` and `darken` | Lights a dark room, or puts it out |
+| `time` and `weather` | See [Time and weather](#time-and-weather) |
 | `signal prize` | Fires your own event in this room |
 | `warp ROOM X Y up` | Moves the hero. The script ends there |
 | `save` | Saves the game |

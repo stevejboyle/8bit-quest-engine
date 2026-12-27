@@ -67,7 +67,7 @@ npm run check      # check the scripts for mistakes
 npm test           # test the script language
 ```
 
-**The Workshop** is a test area with one of every tool, enemy, boss and dungeon trick, for trying things and copying from. Run `npm start` and open http://localhost:8080/?game=workshop. Talk to Tinker for all the tools. `npm run check -- workshop` and `npm run build -- workshop` work on it too.
+**The Workshop** is a test area with one of every tool, enemy, boss, dungeon trick and kind of weather, for trying things and copying from. Run `npm start` and open http://localhost:8080/?game=workshop. Talk to Tinker for all the tools. `npm run check -- workshop` and `npm run build -- workshop` work on it too.
 
 ## Game packages
 

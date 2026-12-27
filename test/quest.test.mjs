@@ -66,7 +66,7 @@ test('a missing include names the line that asked for it', async () => {
 
 test('scripts run in order, branch, loop and stop', async () => {
   const said = [], w = { state: { items: {}, vars: {}, coins: 7 }, say: async (t) => { said.push(t); } };
-  const ctx = { guess: () => '', need: () => ({}), readsVar() {}, writesVar() {}, checkText() {}, needId() {} };
+  const ctx = { guess: () => '', condition: (toks, n) => ({ test: parseExpr(toks, n.at) }), need: () => ({}), readsVar() {}, writesVar() {}, checkText() {}, needId() {} };
   const src = 'set n = 1\nrepeat 3\n  set n = n * 2\nif n == 8 and coins > 5\n  "n is {n}, {coins + 1}"\nelse\n  "wrong"\nstop\n"never"';
   await compileBlock(parseTree(src, 'f'), ctx)(w);
   assert.deepEqual(said, ['n is 8, 8']);
@@ -218,7 +218,7 @@ test('companions, snow, autosave and kinder falls compile', () => {
   assert.deepEqual(game.items.pup.follows, ['pup1', 'pup2']);
   assert.equal(game.items.pup.runs, true);
   assert.equal(game.hero.wakes, Infinity);
-  assert.ok(game.autosave && game.snow && game.maps.snowy.snow && !game.maps.yard.snow);
+  assert.ok(game.autosave && game.snow && game.maps.snowy.weather[0][0] === 'snow' && !game.maps.yard.weather);
   assert.equal(game.fallen, 'Up you get.');
 });
 
@@ -298,4 +298,104 @@ test('jumping about works in any game that lists places', async () => {
   await game.jumpTo(1);
   assert.equal(engine.scenes[0].room.id, 'entry');
   assert.ok(engine.scenes[0].state.items.sword && engine.scenes[0].state.items.gatekey);
+});
+
+// ---- time and weather, tried out in Fairlight, the Workshop's own village ----
+const { World } = await import('../engine/world.js');
+const sky = await import('../engine/sky.js');
+const fairlight = (rx = 0) => {
+  const { game } = compile(workshop); game.install();
+  const w = new World({ ...fakeEngine(), transition: async (f) => f() }, game, newState(game.start()));
+  w.state.skies.hamlet = 'clear';
+  w.load({ map: 'hamlet', rx, ry: 0, x: 7, y: 7 });
+  w.engine.input = { pressed: () => false, dir: () => null };
+  return w;
+};
+const kinds = (w) => w.actors.filter((a) => !a.dead && a.type !== 'puff' && a.type !== 'sign').map((a) => a.type.replace('enemy:', '')).sort().join();
+const steps = (w, n) => { for (let i = 0; i < n; i++) w.update(w.engine); };
+const script = (text, game) => { const main = workshop['main.quest'] + '\nscene trial\n' + text.replace(/^/gm, '  ') + '\n'; return compile({ ...workshop, 'main.quest': game ? game(main) : main }).game; };
+
+test('a day passes at the pace the script asks for, and night runs from dusk to dawn', () => {
+  const w = fairlight(), clock = w.game.clock, s = w.state;
+  assert.equal(sky.clockText(s), 'Day 1, 8 AM');
+  for (let i = 0; i < clock.minutes * 3600 + 5; i++) sky.tick(clock, s);
+  assert.equal(sky.clockText(s), 'Day 2, 8 AM');
+  const night = [...Array(24).keys()].filter((h) => sky.isNight(clock, { clock: h * 60 }));
+  assert.deepEqual(night, [0, 1, 2, 3, 4, 5, 19, 20, 21, 22, 23]);
+  sky.skipTo(s, 8); assert.equal(sky.dayOf(s), 3);
+  s.clockStopped = true; const was = s.clock; sky.tick(clock, s); assert.equal(s.clock, was);
+});
+
+test('creatures of the night replace those of the day while the hero watches', () => {
+  const w = fairlight(1), clears = [];
+  w.emit = (e) => clears.push(e);
+  assert.equal(kinds(w), 'slime,slime');
+  w.skipTo(19); steps(w, 1);
+  assert.equal(kinds(w), 'bones,bones');
+  w.kill(w.actors.find((a) => a.type === 'enemy:bones')); steps(w, 1);
+  w.skipTo(6); steps(w, 1);
+  assert.equal(kinds(w), 'slime,slime');
+  assert.deepEqual(clears, []);
+  w.skipTo(19); steps(w, 1);
+  assert.equal(kinds(w), 'bones');
+  w.state.skies.hamlet = 'fog'; steps(w, 1);
+  assert.equal(kinds(w), 'bones,shade');
+});
+
+test('nobody appears right on top of the hero', () => {
+  const w = fairlight(1), p = w.player;
+  p.x = 9 * 16; p.y = 3 * 16; w.skipTo(19); w.arrive();
+  assert.equal(kinds(w), 'bones');
+  p.x = 32; p.y = 160; w.arrive();
+  assert.equal(kinds(w), 'bones,bones');
+});
+
+test('the stall door only works in opening hours', () => {
+  const w = fairlight(), door = w.room.warps[0];
+  const open = (h) => { w.state.clock = h * 60; return w.isOpen(door); };
+  assert.deepEqual([open(7), open(8), open(19), open(20)], [false, true, true, false]);
+});
+
+test('night, the hour and the weather each run their own events, once', () => {
+  const w = fairlight(), run = [];
+  w.trigger = (e, test) => { if (e !== 'step') run.push(e + ['', '!'][+!!test?.({ hour: 19, weather: 'rain' })]); };
+  w.skipTo(19); w.turn(); w.state.skies.hamlet = 'rain'; w.turn(); w.skipTo(6);
+  assert.deepEqual(run, ['hour!', 'night', 'weather!', 'hour', 'day']);
+});
+
+test('weather follows its odds, holds for a spell, and gives way to a script', () => {
+  const { game } = compile(workshop), s = newState({}), seen = {};
+  s.seed = 7;
+  for (let i = 0; i < 4000; i++) { s.clock = i * 180; const k = sky.weatherOn(game, s, 'hamlet'); s.clock += 179; assert.equal(sky.weatherOn(game, s, 'hamlet'), k); seen[k] = (seen[k] || 0) + 1; }
+  assert.ok(Math.abs(seen.clear / 4000 - 4 / 9) < 0.04 && Math.abs(seen.rain / 4000 - 2 / 9) < 0.04 && seen.storm && seen.fog && seen.snow);
+  s.skies.hamlet = 'snow'; assert.equal(sky.weatherOn(game, s, 'hamlet'), 'snow');
+  assert.equal(sky.weatherOn(game, s, 'stall'), 'clear');
+});
+
+test('scripts can read and set the time and weather', async () => {
+  const g = script('time 20\nif night and hour == 20 and day == 1\n  set a\nweather rain in hamlet\nif weather rain in hamlet and not weather rain\n  set b\nweather back in hamlet\ntime stop');
+  const w = new World({ ...fakeEngine(), transition: async (f) => f() }, g, newState(g.start()));
+  await g.scenes.trial(w);
+  assert.deepEqual([w.state.vars.a, w.state.vars.b, w.state.skies, w.state.clockStopped], [1, 1, {}, true]);
+});
+
+const noClock = (s) => s.replace('  clock minutes=6\n', '');
+test('a game with no clock can use night, day, hour and weather as its own names', () => {
+  const plain = { ...files, 'main.quest': files['main.quest'] + '\nscene trial\n  set night = 2\n  set hour = 3\n  set weather = 4\n  if night + hour + weather == 9\n    set day\n' };
+  const { game, warnings } = compile(plain);
+  assert.deepEqual(warnings, []);
+  assert.equal(game.clock, undefined);
+  assert.equal(new World(fakeEngine(), game, newState(game.start())).state.clock, undefined);
+});
+for (const [name, text, want, game] of [
+  ['setting the hour like a variable', 'set hour = 3', /"hour" is built in\. Use time/],
+  ['an hour that does not exist', 'time 24', /from 0, for midnight, to 23/],
+  ['weather that does not exist', 'weather rainy', /isn't a kind of weather.*Did you mean "rain"\?/],
+  ['asking about weather that does not exist', 'if weather sunny\n  stop', /"sunny" isn't a kind of weather/],
+  ['weather on a map that does not exist', 'weather rain in hamlt', /There is no map called "hamlt"\. Did you mean "hamlet"\?/],
+  ['dawn after dusk', 'stop', /dawn has to come before dusk/, (s) => s.replace('clock minutes=6', 'clock dawn=20')],
+]) test(`explains ${name}`, () => assert.throws(() => script(text, game), want));
+test('explains changing the time with no clock', () => {
+  assert.throws(() => compile({ ...files, 'main.quest': files['main.quest'] + '\nscene trial\n  time 20\n' }), /This game has no clock/);
+  assert.throws(() => compile({ ...workshop, 'main.quest': noClock(workshop['main.quest']) }), /no clock/);
 });

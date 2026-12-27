@@ -1,4 +1,5 @@
 import { keysHeld } from '../engine/state.js';
+import { WEATHERS, hourOf, dayOf, isNight, weatherOn } from '../engine/sky.js';
 
 // Reads a .quest file into a tree of lines, using indentation. Knows nothing about games.
 export class QuestError extends Error {
@@ -57,10 +58,15 @@ export function parseTree(source, file) {
 
 // ---- expressions: `has key and coins >= 5`, `not met_elder`, `score + 1` ----
 // Compiles to a function of (state) that returns a number. Collects names it uses into `uses`.
+// `uses.game` is the game being read. `uses.sky` is set if the answer changes with the time or weather, and `uses.luck` if it's random.
 const BUILTIN = {
   coins: (s) => s.coins, keys: (s) => keysHeld(s), health: (s) => s.hp, max_health: (s) => s.maxHp, true: () => 1, false: () => 0,
 };
 export const READ_ONLY = new Set(Object.keys(BUILTIN));
+// Built in only for a game with a clock, so other games can use these names for themselves.
+export const CLOCK_WORDS = {
+  hour: () => hourOf, day: () => dayOf, night: (clock) => (s) => +isNight(clock, s),
+};
 
 export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
   let i = 0;
@@ -79,8 +85,18 @@ export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
     if (w === 'has') { const id = name('has'); uses.items.push(id); return (s) => (s.items[id] ? 1 : 0); }
     if (w === 'count') { const id = name('count'); uses.items.push(id); return (s) => s.items[id] || 0; }
     if (w === 'full') { const id = name('full'); uses.items.push(id); return (s) => { const max = s.limits[id] || uses.max?.(id); return max && (s.items[id] || 0) >= max ? 1 : 0; }; }
-    if (w === 'random') { const v = atom(); return (s) => 1 + Math.floor(Math.random() * v(s)); }
+    if (w === 'random') { uses.luck = true; const v = atom(); return (s) => 1 + Math.floor(Math.random() * v(s)); }
     if (BUILTIN[w]) return BUILTIN[w];
+    if (uses.game?.clock && Object.hasOwn(CLOCK_WORDS, w)) { uses.sky = true; return CLOCK_WORDS[w](uses.game.clock); }
+    // `weather rain`, or `weather rain in MAP`. On its own, "weather" is just a name.
+    if (w === 'weather' && /^[A-Za-z]/.test(peek() ?? '') && !['and', 'or'].includes(peek())) {
+      const kind = next().word;
+      if (!WEATHERS.includes(kind)) fail(`"${kind}" isn't a kind of weather. Use ${WEATHERS.join(', ')}.`);
+      let map = null;
+      if (peek() === 'in') { next(); map = name('in'); (uses.maps ||= []).push(map); }
+      uses.sky = true;
+      return (s) => +(weatherOn(uses.game, s, map || s.at.map) === kind);
+    }
     if (!/^[A-Za-z]\w*$/.test(w)) fail(`I don't understand "${w}" here.`);
     uses.vars.push(w);
     return (s) => s.vars[w] || 0;

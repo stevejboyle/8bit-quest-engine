@@ -34,6 +34,9 @@ export class Gfx {
     return c;
   }
 
+  // The same sprites and colours, painted on another surface.
+  on(ctx) { const g = Object.create(this); g.ctx = ctx; return g; }
+
   // Turns text art into a canvas once per sprite, palette and orientation.
   // In art, '.' is transparent and 0-3 pick a palette entry (sprites use 1-3, tiles use 0-3).
   raster(name, palName, flipX, flipY, turn) {

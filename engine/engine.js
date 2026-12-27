@@ -42,6 +42,7 @@ export class Engine {
     this.frame++;
     this.input.step();
     this.secret.watch();
+    this.audio.rain(Math.max(0, ...this.scenes.map((s) => s.weatherSound?.(this) || 0)));
     if (this.waits?.length) {
       const due = this.waits.filter((w) => w.at <= this.frame);
       this.waits = this.waits.filter((w) => w.at > this.frame);

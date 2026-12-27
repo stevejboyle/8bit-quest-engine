@@ -70,6 +70,28 @@ export class Audio {
   // A breath of air, for blowing on cartridges.
   puff() { if (this.ctx) this.hiss({ t: this.ctx.currentTime, len: 0.28, vol: 0.22, rate: 0.6, out: this.master }); }
 
+  thunder() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.hiss({ t, len: 0.5, vol: 0.3, rate: 0.12, out: this.master });
+    this.hiss({ t: t + 0.25, len: 1.6, vol: 0.2, rate: 0.06, out: this.master });
+  }
+
+  // Rain keeps up until told otherwise. `level` runs from 0, for none, to 1.
+  rain(level) {
+    if (!this.ctx || (this.wet || 0) === level) return;
+    const c = this.ctx;
+    this.wet = level;
+    if (!this.rainGain) {
+      const s = c.createBufferSource();
+      this.rainGain = c.createGain(); this.rainGain.gain.value = 0;
+      s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.7;
+      s.connect(this.rainGain).connect(this.master);
+      s.start();
+    }
+    this.rainGain.gain.setTargetAtTime(level * 0.05, c.currentTime, 0.4);
+  }
+
   hiss({ t, len, vol, rate = 1, out }) {
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
     s.buffer = this.noise; s.loop = true; s.playbackRate.value = rate;

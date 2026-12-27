@@ -1,0 +1,183 @@
+// Fairlight: the clock, night, and every kind of weather. The clock itself is one line in main.quest.
+
+map hamlet "Fairlight" music=village outdoors weather=clear:4,rain:2,storm,fog,snow
+  row green meadow
+
+map stall "The Stall" music=village
+  row stallroom
+
+// A lamp and a lit window. Anything marked glow holds back the dark.
+palette lamp 2A 0F 28 20
+palette litwindow 37 17 07 28
+tile l sLamp palette=lamp solid low glow
+tile w tWindow palette=litwindow solid glow
+sprite sLamp mirror
+  00000011
+  00000112
+  00001122
+  00001222
+  00001223
+  00001223
+  00001222
+  00001122
+  00000111
+  00000001
+  00000001
+  00000001
+  00000001
+  00000001
+  00000011
+  00000111
+sprite sundial mirror
+  ........
+  .......1
+  ......12
+  ......12
+  ......12
+  ...11111
+  ..133333
+  .1333333
+  .1333333
+  ..133333
+  ...11111
+  .....133
+  .....133
+  .....133
+  ....1333
+  ....1111
+sprite vane
+  ......11........
+  .11...11.....1..
+  .1311111111113..
+  .1333333333333..
+  .1311111111113..
+  .11...11.....1..
+  ......11........
+  ...1..11..1.....
+  ...11111111.....
+  ...1..11..1.....
+  ......11........
+  ......11........
+  ......11........
+  ......11........
+  .....1331.......
+  ....113311......
+
+room green
+  art
+    TTTTTTTTTTTTTTTT
+    T......::......T
+    T.RRRR.::......T
+    T.RRRR.::......T
+    T.HDwH.::......T
+    ....:..::.......
+    ...l::::::::::::
+    T......::..l...T
+    T......::......T
+    T......::......T
+    T......::......T
+    TTTTTTTTTTTTTTTT
+  stairs 7 9 -> hall 4 8 down
+  sign 9 9 "Fairlight. The dial sets the time, and the vane sets the weather. The stall opens from 8 to 8."
+
+  // The stall keeps hours. A warp that isn't open is only a doorway.
+  warp 3 4 -> stallroom 7 9 up when hour >= 8 and hour < 20
+  on step 3 4 when hour < 8 or hour >= 20
+    narrate "Closed. The card says 8 AM to 8 PM."
+
+  sign 9 3 sprite=sundial palette=stone
+    ask "The dial reads {hour}:00. Move on to when?"
+      option "Dawn"
+        time dawn
+      option "Noon"
+        time 12
+      option "Dusk"
+        time dusk
+      option "Midnight"
+        time 0
+      option "Hold the clock"
+        time stop
+        narrate "Time holds its breath. Pick any other hour to go there, or let it run."
+      option "Let it run"
+        time go
+
+  sign 12 3 sprite=vane palette=stone
+    ask "The vane creaks. What will it be?"
+      option "Clear"
+        weather clear
+      option "Rain"
+        weather rain
+      option "Storm"
+        weather storm
+      option "Fog"
+        weather fog
+      option "Snow"
+        weather snow
+      option "Let it change"
+        weather back
+
+  npc 12 8 "Wick" sprites=folk palette=folkGreen roam=1 when not night
+    if weather rain or weather storm
+      say "Lovely weather for ducks."
+    else if weather fog
+      say "Mind the meadow. Something walks there in the fog."
+    else if weather snow
+      say "Snow! I'm not going in until my nose falls off."
+    else
+      say "I'm off home at dusk. You should be too. Bats."
+  enemy bat 4 9 when night
+  enemy bat 12 2 when night
+
+  on night
+    sound secret
+  on day
+    sound heal
+
+room meadow
+  art
+    TTTTTTTTTTTTTTTT
+    T..,....*......T
+    T....,.....,...T
+    T.*.........*..T
+    T......l.......T
+    ...............T
+    :::::::........T
+    T.....::..,....T
+    T..,...::......T
+    T.......::..*..T
+    T...*....::....T
+    TTTTTTTTTTTTTTTT
+  sign 3 4 "By day, slimes. After dark, bones. In fog, something else. They change over while you watch."
+  enemy slime 9 3 when not night
+  enemy slime 11 8 when not night
+  enemy bones 9 3 when night
+  enemy bones 11 8 when night
+  enemy shade 12 5 when weather fog
+  on weather storm
+    narrate "Thunder, close by."
+
+room stallroom
+  art
+    ################
+    #BBBB______BBBB#
+    #______________#
+    #______________#
+    #______________#
+    #______________#
+    #______________#
+    #______________#
+    #______________#
+    #______________#
+    #______mm______#
+    ################
+  warp 7 10 wide -> green 3 5 down
+  npc 7 3 "Tansy" sprites=folk palette=folkRed
+    if weather rain in hamlet or weather storm in hamlet
+      say "Still wet out, is it? Stay as long as you like."
+    else
+      say "We close at 8, sharp."
+  sale 5 6 bait 5
+  sale 9 6 tonic 15
+  on hour 20
+    say "Tansy" "That's 8 o'clock. Out you go!"
+    warp green 3 5 down

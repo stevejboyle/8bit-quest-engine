@@ -1,6 +1,6 @@
 // Turns .quest files into the game data the engine runs, and checks everything on the way.
 // Errors stop the game from loading. Warnings are likely mistakes that still run.
-import { parseTree, parseExpr, QuestError } from './parse.js';
+import { parseTree, parseExpr, QuestError, CLOCK_WORDS } from './parse.js';
 import { compileBlock, tilePatch } from './commands.js';
 import { color } from '../engine/gfx.js';
 import { hasGlyph } from '../engine/font.js';
@@ -8,6 +8,7 @@ import { parseChannel, noteFreq } from '../engine/audio.js';
 import { behaviors, enemyFromScript } from '../engine/behaviors.js';
 import { DIRS } from '../engine/input.js';
 import { tools } from '../engine/tools.js';
+import { WEATHERS } from '../engine/sky.js';
 
 const COLS = 16, ROWS = 12;
 const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'layout', 'room', 'scene'];
@@ -85,6 +86,15 @@ export function compile(files) {
 
   const ctx = {
     guess,
+    get clock() { return game.clock; },
+    // Reads a condition. `live` means it can change while the hero stands there, as the hour or weather turns.
+    condition(toks, n) {
+      const uses = { items: [], vars: [], maps: [], game, max: (id) => game.items[id].max }, test = parseExpr(toks, n.at, uses);
+      uses.items.forEach((id) => ctx.need('item', id, n));
+      uses.maps.forEach((id) => ctx.need('map', id, n));
+      uses.vars.forEach((v) => ctx.readsVar(v, n));
+      return { test, live: !!uses.sky && !uses.luck };
+    },
     need(kind, id, n) {
       if (!nodes[kind].has(id)) fail(n, `There is no ${kind} called "${id}".${guess(id, nodes[kind].keys())}`);
       return kind === 'item' ? game.items[id] : undefined;
@@ -114,16 +124,13 @@ export function compile(files) {
 
   // Splits a line's tokens into words, texts, options and a trailing `when` condition.
   function line(n, { opts = [], flags = [], skip = 1 } = {}) {
-    let toks = n.tokens.slice(skip), when = null;
+    let toks = n.tokens.slice(skip), when = null, live = false;
     const i = toks.findIndex((t) => t.word === 'when');
     if (i >= 0) {
-      const uses = { items: [], vars: [], max: (id) => game.items[id].max };
-      when = parseExpr(toks.slice(i + 1), n.at, uses);
-      uses.items.forEach((id) => ctx.need('item', id, n));
-      uses.vars.forEach((v) => ctx.readsVar(v, n));
+      ({ test: when, live } = ctx.condition(toks.slice(i + 1), n));
       toks = toks.slice(0, i);
     }
-    const out = { words: [], texts: [], opt: {}, when };
+    const out = { words: [], texts: [], opt: {}, when, live };
     for (const t of toks) {
       if (t.key) {
         if (!opts.includes(t.key)) fail(n, `"${t.key}" isn't an option here.${guess(t.key, opts) || (opts.length ? ` You can use: ${opts.join(', ')}.` : '')}`);
@@ -143,6 +150,18 @@ export function compile(files) {
   const pal = (id, n) => { ctx.need('palette', id, n); return id; };
   const direction = (v, c) => { if (!(v in DIRS)) fail(c, `"${v}" should be up, down, left or right.`); return v; };
   const spr = (id, n) => { ctx.need('sprite', id, n); return id; };
+
+  // ---- the clock ----
+  // Read first, because it decides what words such as "night" mean everywhere else.
+  const clockLine = gameNode.children.find((c) => c.tokens[0]?.word === 'clock');
+  if (clockLine) {
+    const { opt, words } = line(clockLine, { opts: ['minutes', 'dawn', 'dusk', 'starts'] });
+    if (words.length) fail(clockLine, 'Write it as: clock minutes=12 dawn=6 dusk=19 starts=8');
+    const hour = (k, d) => { const v = num(opt[k] ?? d, clockLine, k); if (v < 0 || v > 23 || v % 1) fail(clockLine, `${k} is an hour from 0 to 23.`); return v; };
+    game.clock = { minutes: num(opt.minutes ?? '12', clockLine, 'minutes'), dawn: hour('dawn', '6'), dusk: hour('dusk', '19'), starts: hour('starts', '8') };
+    if (game.clock.minutes <= 0) fail(clockLine, 'minutes= is how long a whole day takes to play, so it must be more than 0.');
+    if (game.clock.dawn >= game.clock.dusk) fail(clockLine, 'dawn has to come before dusk.');
+  }
 
   // ---- art and sound ----
   for (const [name, n] of nodes.palette) {
@@ -378,7 +397,7 @@ export function compile(files) {
       if (l.opt.sprite) spec.sprite = spr(l.opt.sprite, c);
       if (l.opt.palette) spec.pal = pal(l.opt.palette, c);
       if (l.opt.fires) spec.fires = l.opt.fires;
-      if (l.when) spec.when = l.when;
+      if (l.when) { spec.when = l.when; spec.live = l.live; }
       spec.node = c;
       room.actors.push(spec);
     };
@@ -402,8 +421,9 @@ export function compile(files) {
         if (cut < 0) fail(c, 'Write it as: warp X Y -> ROOM X Y up');
         const l = line({ ...c, tokens: c.tokens.slice(0, cut) }, { opts: ['sound'], flags: ['wide'] }), at = xy(l, c);
         if (l.opt.sound) ctx.need('sound', l.opt.sound, c);
-        const to = ctx.place(c.tokens.slice(cut + 1), c);
-        for (let i = 0; i < (l.opt.wide ? 2 : 1); i++) room.warps.push({ x: at.x + i, y: at.y, get to() { return to(); }, sound: l.opt.sound, node: c });
+        const rest = c.tokens.slice(cut + 1), w = rest.findIndex((t) => t.word === 'when');
+        const to = ctx.place(w < 0 ? rest : rest.slice(0, w), c), when = w < 0 ? undefined : ctx.condition(rest.slice(w + 1), c).test;
+        for (let i = 0; i < (l.opt.wide ? 2 : 1); i++) room.warps.push({ x: at.x + i, y: at.y, get to() { return to(); }, sound: l.opt.sound, when, node: c });
       },
       npc: (c) => {
         const l = line(c, { opts: [...ACTOR_OPTS, 'sprites', 'roam', 'dir'] });
@@ -462,6 +482,15 @@ export function compile(files) {
         if (!ev) fail(c, 'Say when it happens: on enter, on clear, on switch, on step X Y, or on SIGNAL.');
         const e = { on: ev, once: !!l.opt.once, when: l.when, script: compileBlock(c.children, ctx) };
         if (ev === 'step') Object.assign(e, xy({ words: rest }, c), { w: rest[2] ? num(rest[2], c, 'Width') : 1, h: rest[3] ? num(rest[3], c, 'Height') : 1 });
+        if (ev === 'hour' && rest.length) {
+          if (!game.clock) fail(c, 'This game has no clock. Add a line to its game block: clock');
+          e.hour = num(rest[0], c, 'The hour');
+          if (e.hour < 0 || e.hour > 23 || e.hour % 1) fail(c, 'The hour goes from 0, for midnight, to 23.');
+        }
+        if (ev === 'weather' && rest.length) {
+          if (!WEATHERS.includes(rest[0])) fail(c, `"${rest[0]}" isn't a kind of weather. Use ${WEATHERS.join(', ')}.${guess(rest[0], WEATHERS)}`);
+          e.weather = rest[0];
+        }
         if (ev === 'loop') {
           if (!room.maze) fail(c, '"on loop" is for a room with a maze=.');
           e.times = rest[0] ? num(rest[0], c, 'The number of loops') : 1;
@@ -479,10 +508,19 @@ export function compile(files) {
   // ---- maps ----
   game.spots = {};
   for (const [id, n] of nodes.map) {
-    const l = line(n, { opts: ['music', 'dungeon', 'goal', 'remembers'], flags: ['dungeon', 'snow'], skip: 2 });
+    const l = line(n, { opts: ['music', 'dungeon', 'goal', 'remembers', 'weather'], flags: ['dungeon', 'snow', 'outdoors'], skip: 2 });
     if (l.opt.music) ctx.need('song', l.opt.music, n);
-    const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {}, dungeon: l.opt.dungeon === true ? id : l.opt.dungeon || '', goal: l.opt.goal, snow: !!l.opt.snow, remembers: l.opt.remembers === 'all' ? Infinity : num(l.opt.remembers ?? '8', n, 'remembers') };
+    const map = game.maps[id] = { id, label: l.texts[0] || id, music: l.opt.music || null, rooms: [], recolor: {}, dungeon: l.opt.dungeon === true ? id : l.opt.dungeon || '', goal: l.opt.goal, outdoors: !!l.opt.outdoors, weather: null, remembers: l.opt.remembers === 'all' ? Infinity : num(l.opt.remembers ?? '8', n, 'remembers') };
     if (map.goal) ctx.need('room', map.goal, n);
+    // Each kind of weather, and how likely it is next to the others. `snow` is short for weather=snow.
+    if (l.opt.snow && l.opt.weather) fail(n, 'Use snow or weather=, not both.');
+    const weather = l.opt.snow ? 'snow' : l.opt.weather;
+    if (weather) map.weather = weather.split(',').map((part) => {
+      const [kind, odds = '1'] = part.split(':');
+      if (!WEATHERS.includes(kind)) fail(n, `"${kind}" isn't a kind of weather. Use ${WEATHERS.join(', ')}.${guess(kind, WEATHERS)}`);
+      if (num(odds, n, `How likely ${kind} is`) <= 0) fail(n, `How likely ${kind} is should be more than 0.`);
+      return [kind, +odds];
+    });
     children(n, {
       row: (c) => {
         map.rooms.push(c.text.replace(/\/\/.*$/, '').trim().split(/\s+/).slice(1).map((r, rx) => {
@@ -514,6 +552,7 @@ export function compile(files) {
     },
     fallen: (c) => { game.fallen = line(c).texts[0] || fail(c, 'Write it as: fallen "Text"'); },
     snow: () => { game.snow = true; },
+    clock: () => {}, // read before everything else
     autosave: () => { game.autosave = true; },
     begin: (c) => { game.begin = compileBlock(c.children, ctx); },
   });
@@ -537,7 +576,7 @@ export function compile(files) {
     if (solid(p.room, p.x, p.y) && !changed.has(p.room)) fail(n, `${p.room} ${p.x} ${p.y} is inside a solid tile.`);
   }
   for (const [id, n] of wantIds) if (!ids.has(id)) fail(n, `Nothing has id=${id}.${guess(id, ids)}`);
-  for (const [v, n] of reads) if (!writes.has(v)) warn(n, `"${v}" is checked but never set.${guess(v, writes)}`);
+  for (const [v, n] of reads) if (!writes.has(v)) warn(n, `"${v}" is checked but never set.${guess(v, writes) || (v in CLOCK_WORDS ? ' For the time of day, add a clock line to the game block.' : '')}`);
   for (const [id, room] of Object.entries(game.rooms)) {
     if (!game.spots[id]) warn(nodes.room.get(id), `The room "${id}" isn't placed in any map.`);
     for (const a of room.actors) {

@@ -9,7 +9,8 @@ import { Player } from './player.js';
 import { addItem, addKeys, heal } from './state.js';
 import { darken } from './dark.js';
 import { Pets } from './pets.js';
-import { snowfall } from './snow.js';
+import { drawFog, drawFalling, tint, blend, sinceFlash } from './weather.js';
+import { weatherOn, hourOf, isNight, darkness, tick, skipTo } from './sky.js';
 
 export const HUD = 48, COLS = 16, ROWS = 12, RW = COLS * TILE, RH = ROWS * TILE;
 const SLIDE = 36;
@@ -19,6 +20,7 @@ export const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y
 export class World {
   constructor(engine, game, state) {
     Object.assign(this, { engine, game, state });
+    if (game.clock) state.clock ??= game.clock.starts * 60;
     this.ui = new UI(engine);
     this.busy = false;     // true while a script is running, so nobody moves
     this.shake = 0;
@@ -45,6 +47,7 @@ export class World {
     this.pets.gather();
     if (newPlace) { this.state.entrance = { map, rx, ry, x, y, dir }; this.state.checkpoint = { map, rx, ry, x, y, dir }; }
     this.enterRoom(rx, ry);
+    this.air = { kind: this.sky.weather, since: -Infinity };
     this.engine.audio.play(def.music);
   }
 
@@ -58,26 +61,25 @@ export class World {
     this.roomKey = `${this.mapId}/${rx},${ry}`;
     this.state.seen[this.roomKey] = true;
     this.art = this.artOf(this.room);
-    const fallen = this.recall();
+    this.down = this.recall();
     const p = this.player;
     if (!p.sail) this.markSpot();
     this.actors = []; this.pending = []; this.queue = [];
     this.lit = !this.room.dark; this.used = {}; this.freeze = 0; this.maze = 0; this.loops = 0;
     const specs = this.room.actors || [];
-    const solved = this.flag(`${this.roomKey}/clear`) && specs.some((s) => s.appears === 'clear' || s.opens === 'clear' || s.after === 'clear');
+    this.solved = this.flag(`${this.roomKey}/clear`) && specs.some((s) => s.appears === 'clear' || s.opens === 'clear' || s.after === 'clear');
     this.born = [];
+    this.sky = this.lookUp(); this.late = [];
     specs.forEach((spec, i) => {
-      const id = `${this.roomKey}/${spec.id || i}`;
+      const id = this.idOf(spec, i);
       if (this.flag(id + '/gone')) return;
       if (spec.when && !spec.when(this.state)) return;
-      if (fallen.has(id) || (solved && actorTypes[spec.type]?.enemy)) {
+      if (this.isDown(spec, id)) {
         // Whatever it was carrying is still here if the hero left it behind.
         if (spec.carries && !this.flag(id + '/carried/gone')) this.spawn({ type: 'treasure', item: spec.carries, x: spec.x, y: spec.y, id: id + '/carried', quiet: true });
         return;
       }
-      const s = { ...spec, id, tag: spec.id, origin: id };
-      if (spec.appears && !this.flag(`${this.roomKey}/${spec.appears}`)) this.pending.push(s);
-      else this.spawn(s);
+      this.bringIn(spec, id);
     });
     this.hadEnemies = this.foes().length > 0;
     // Do not re-trigger a warp the player is already standing on.
@@ -85,6 +87,60 @@ export class World {
     // Before the room's own scripts start, so a save never catches one halfway through.
     if (this.game.autosave && this.state.frames) this.game.save?.(this);
     this.trigger('enter');
+  }
+
+  idOf(spec, i) { return `${this.roomKey}/${spec.id || i}`; }
+  isDown(spec, id) { return this.down.has(id) || (this.solved && !!actorTypes[spec.type]?.enemy); }
+  // Puts something from the room's script in its place, or keeps it back until the event it waits for.
+  bringIn(spec, id) {
+    const s = { ...spec, id, tag: spec.id, origin: id };
+    if (spec.appears && !this.flag(`${this.roomKey}/${spec.appears}`)) { this.pending.push(s); return null; }
+    return this.spawn(s);
+  }
+
+  // ---- time and weather ----
+  lookUp() {
+    const s = this.state, c = this.game.clock;
+    return { weather: weatherOn(this.game, s, this.mapId), hour: c && hourOf(s), night: c && isNight(c, s) };
+  }
+  // When the hour or the weather turns, whatever depends on it comes or goes, and the room's events for it run.
+  turn() {
+    const was = this.sky, now = this.sky = this.lookUp();
+    if (now.hour === was.hour && now.night === was.night && now.weather === was.weather) return;
+    this.late = [];
+    const foes = this.foes().length;
+    (this.room.actors || []).forEach((spec, i) => {
+      if (!spec.live) return;
+      const id = this.idOf(spec, i), here = this.actors.filter((a) => a.origin === id && !a.dead);
+      if (!spec.when(this.state)) {
+        for (const a of here) { this.kill(a); if (!a.hidden) this.spawn({ type: 'puff', px: a.x + a.ox + a.w / 2 - 8, py: a.y + a.oy + a.h / 2 - 8 }); }
+        this.pending = this.pending.filter((s) => s.id !== id);
+        // It left, so it doesn't count as beaten.
+        if (here.length) this.born = this.born.filter((b) => b !== id);
+      } else if (!here.length && !this.pending.some((s) => s.id === id) && !this.born.includes(id) && !this.flag(id + '/gone') && !this.isDown(spec, id)) this.late.push([spec, id]);
+    });
+    this.actors = this.actors.filter((a) => !a.dead);
+    if (foes && !this.foes().length) this.hadEnemies = false;
+    if (now.hour !== was.hour) this.trigger('hour', (ev) => ev.hour === now.hour);
+    if (now.night !== was.night) this.trigger(now.night ? 'night' : 'day');
+    if (now.weather !== was.weather) this.trigger('weather', (ev) => !ev.weather || ev.weather === now.weather);
+  }
+  // Newcomers wait until the hero isn't standing right where they arrive.
+  arrive() {
+    const p = this.player;
+    this.late = this.late.filter(([spec, id]) => {
+      if (Math.hypot(spec.x * TILE - p.x, spec.y * TILE - p.y) < 40) return true;
+      const a = this.bringIn(spec, id);
+      if (a) { this.spawn({ type: 'puff', px: a.x, py: a.y }); this.hadEnemies ||= this.foes().length > 0; }
+      return false;
+    });
+  }
+  skipTo(hour) { skipTo(this.state, hour); this.turn(); }
+  // What the weather sounds like: thunder now and then, and how hard the rain falls, from 0 to 1.
+  weatherSound(e) {
+    const kind = this.sky.weather;
+    if (kind === 'storm' && sinceFlash(e.frame) === 40) e.audio.thunder();
+    return kind === 'storm' ? 1 : kind === 'rain' ? 0.5 : 0;
   }
 
   // ---- enemies stay down for a while ----
@@ -341,8 +397,10 @@ export class World {
   warpUnderPlayer() {
     const b = this.box(this.player);
     const tx = Math.floor((b.x + b.w / 2) / TILE), ty = Math.floor((b.y + b.h / 2) / TILE);
-    return (this.room.warps || []).find((w) => w.x === tx && w.y === ty);
+    const here = (this.room.warps || []).filter((w) => w.x === tx && w.y === ty);
+    return here.find((w) => this.isOpen(w)) || here[0];
   }
+  isOpen(warp) { return !warp.when || !!warp.when(this.state); }
 
   update(e) {
     if (this.shake) this.shake--;
@@ -350,6 +408,9 @@ export class World {
     if (this.busy) return;
     if (this.queue.length) { this.run(this.queue.shift()); return; }
     this.state.frames++;
+    if (this.game.clock) tick(this.game.clock, this.state);
+    this.turn();
+    if (this.late.length) this.arrive();
     if (e.input.pressed('start')) { this.sfx('ok'); e.push(this.game.pauseScene(this)); return; }
     this.player.update(e.input);
     if (this.busy) return;
@@ -362,7 +423,7 @@ export class World {
     this.checkSteps();
     const warp = this.warpUnderPlayer();
     if (!warp) this.warpArmed = true;
-    else if (this.warpArmed) { this.warp(warp.to, warp.sound); return; }
+    else if (this.warpArmed && this.isOpen(warp)) { this.warp(warp.to, warp.sound); return; }
     this.checkEdges();
   }
 
@@ -454,7 +515,7 @@ export class World {
 
   // ---- drawing ----
   // A drawing surface that shares the sprite cache but paints somewhere else.
-  on(ctx) { const g = Object.create(this.engine.gfx); g.ctx = ctx; return g; }
+  on(ctx) { return this.engine.gfx.on(ctx); }
 
   background(room, frame) {
     const art = this.artOf(room), key = `room|${this.mapId}|${room.id}|${frame}|${art === room.art ? '' : art.join('')}`;
@@ -496,7 +557,13 @@ export class World {
       v.ctx.restore();
     } else this.drawRoom(v, this.room);
     if (!this.lit) darken(v, this);
-    if (this.map.snow) snowfall(v, e.frame, RW, RH);
+    const weather = weatherOn(this.game, this.state, this.mapId);
+    if (weather !== this.air.kind) this.air = { was: this.air.kind, kind: weather, since: e.frame };
+    const showing = blend(this.air, e.frame), dark = this.game.clock && this.map.outdoors ? darkness(this.game.clock, this.state) : 0;
+    drawFog(v, showing, e.frame, RW, RH);
+    const s = this.slide, left = s ? 1 - s.n / SLIDE : 0;
+    tint(v, this, showing, dark, e.frame, s ? [Math.round(s.dx * RW * left), Math.round(s.dy * RH * left)] : [0, 0]);
+    drawFalling(v, showing, e.frame, RW, RH);
     const jolt = this.shake ? (this.shake % 4 < 2 ? 2 : -2) : 0;
     g.ctx.drawImage(view, 0, HUD + jolt);
     this.game.drawHud(g, this);
