@@ -8,6 +8,8 @@ export class PackError extends Error { plain = true; }
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
 const crc32 = (bytes) => { let c = ~0; for (const b of bytes) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
 
+const tooLarge = () => new PackError('This package is damaged: a file in it is larger than it claims.');
+
 // Runs bytes through a compression stream, giving up if more than `max` come out.
 async function pipe(bytes, stream, max = Infinity) {
   const out = [];
@@ -15,10 +17,21 @@ async function pipe(bytes, stream, max = Infinity) {
   const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
   for (let r; !(r = await reader.read()).done;) {
     size += r.value.length;
-    if (size > max) { reader.cancel().catch(() => {}); throw new PackError('This package is damaged: a file in it is larger than it claims.'); }
+    if (size > max) { reader.cancel().catch(() => {}); throw tooLarge(); }
     out.push(r.value);
   }
   return new Uint8Array(await new Blob(out).arrayBuffer());
+}
+
+// Unpacks one file. Node before 20.12 has no such stream, but does have its own zlib, which a browser never asks for.
+async function inflate(data, size) {
+  let stream;
+  try { stream = new DecompressionStream('deflate-raw'); } catch (e) {
+    if (!globalThis.process?.versions?.node) throw e;
+    const zlib = 'node:zlib', { inflateRawSync } = await import(zlib);
+    try { return new Uint8Array(inflateRawSync(data, { maxOutputLength: Math.max(1, size) })); } catch (x) { throw x.code === 'ERR_BUFFER_TOO_LARGE' ? tooLarge() : x; }
+  }
+  return pipe(data, stream, size);
 }
 
 // The title in a game's main file.
@@ -73,7 +86,7 @@ export async function readPack(bytes) {
       if (method !== 0 && method !== 8) throw new PackError('This package uses a kind of compression that isn\'t supported. Make it again as an ordinary zip.');
       if ((total += size) > LIMIT) throw new PackError('This package is too big.');
       const start = from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true), data = bytes.subarray(start, start + packed);
-      const raw = method ? await pipe(data, new DecompressionStream('deflate-raw'), size) : data;
+      const raw = method ? await inflate(data, size) : data;
       if (raw.length !== size || crc32(raw) !== crc) throw damaged();
       Object.defineProperty(files, name, { value: dec.decode(raw), enumerable: true, configurable: true, writable: true });
     }

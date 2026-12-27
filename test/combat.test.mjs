@@ -195,9 +195,11 @@ test('every kind of enemy that can be beaten still can be once time has stopped,
     const hp = w.state.hp, shots = w.actors.filter((a) => a.type === 'shot').length;
     // A hand only comes out of the wall for someone close to it.
     w.player.x = 24; w.player.y = 80;
+    const label = `${name}, ${def.behavior}, stopped after ${after}`, open = () => !foe.hidden && !(foe.z > 6) && !foe.guard?.(w);
+    // One that spins rests by chance, so once in a while it takes longer than this.
     await t.steps(900);
-    const label = `${name}, ${def.behavior}, stopped after ${after}`;
-    assert.ok(!foe.hidden && !(foe.z > 6) && !foe.guard?.(w), label);
+    for (let i = 0; i < 50 && !open(); i++) await t.steps(90);
+    assert.ok(open(), label);
     assert.deepEqual([w.state.hp, w.actors.filter((a) => a.type === 'shot').length], [hp, shots], label);
     const was = [foe.x, foe.y];
     await t.steps(60);

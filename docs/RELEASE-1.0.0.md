@@ -11,6 +11,7 @@ The first version with a promise: what you make with it keeps working in every l
 - **Phones.** The controls sit beside the game on a phone held sideways or unfolded, and Full screen shows only where it works (0.6.0).
 - **The pause screen holds everything**, however much the hero carries (0.9.0).
 - **Tests that play the game**, on every change, and `npm run soak` for a day of play in a minute (0.3.0, 0.9.0).
+- **Packages open in Node 18**, which is what Ubuntu 24.04 installs. Before, a server there turned every package away (1.0.0).
 - **A save from a newer engine is safe.** An older one leaves it alone and says why (1.0.0).
 
 ## Where it runs
