@@ -86,7 +86,8 @@ export function digest(text) {
 }
 
 // ---- playing ----
-export async function play({ files, extra = '', seed = 1, start = null, draw = false, keep = true }) {
+// `record: false` keeps no recording, for runs too long to hold one.
+export async function play({ files, extra = '', seed = 1, start = null, draw = false, keep = true, record = true }) {
   const { game } = compile(extra ? { ...files, 'main.quest': `${files['main.quest']}\n${extra}` } : files);
   game.install();
   const types = { ...actorTypes };
@@ -94,7 +95,7 @@ export async function play({ files, extra = '', seed = 1, start = null, draw = f
   const inputs = [], digests = [], frames = [];
   let luck = seed;
   const act = async (what) => {
-    inputs.push([t.frame, what]);
+    if (record) inputs.push([t.frame, what]);
     if (what === 'reload') { t.held.clear(); seedLuck(luck); t.e = openPage(game, slot); game.title_(); await settle(); luck = luckAt(); seedLuck(null); return; }
     const b = what.slice(0, -1);
     if (what.endsWith('+')) { t.held.add(b); t.e.input.press(b, 'test'); } else { t.held.delete(b); t.e.input.release(b, 'test'); }
@@ -115,6 +116,7 @@ export async function play({ files, extra = '', seed = 1, start = null, draw = f
         luck = luckAt();
         if (draw) t.e.draw();
         t.frame++;
+        if (!record) continue;
         const text = JSON.stringify(t.snapshot());
         digests.push(digest(text)); if (keep) frames.push(text);
       }

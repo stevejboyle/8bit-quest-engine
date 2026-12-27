@@ -1,6 +1,6 @@
 {
   "name": "8bit-rpg-engine",
-  "version": "0.6.0",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,6 +9,8 @@
     "check": "node scripts/check.mjs",
     "test": "node --test test/*.test.mjs",
     "test:long": "node --test test/long/*.test.mjs",
+    "soak": "node --expose-gc test/soak.mjs",
+    "test:browser": "node test/browsers.mjs",
     "replay": "node scripts/replay.mjs",
     "pack": "node scripts/pack.mjs",
     "build": "node scripts/build.mjs"

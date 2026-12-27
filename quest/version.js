@@ -1,6 +1,6 @@
 // The engine's version, and whether a game asks for a newer one.
 // Raise the middle number, here and in package.json, whenever the script language gains something, and the last number for a fix.
-export const VERSION = '0.6.0';
+export const VERSION = '0.9.0';
 
 const numbers = (v) => v.split('.').map(Number);
 export const isVersion = (v) => /^\d+(\.\d+){0,2}$/.test(v ?? '');

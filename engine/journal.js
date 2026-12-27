@@ -39,12 +39,12 @@ export function paginate(list) {
 }
 export const pagesOf = (game, state) => paginate(entries(game, state));
 
-// `down` moves it all that many pixels down the screen.
-export function drawPages(g, pages, page, title, down = 0) {
+// `down` moves it all that many pixels down the screen. `none` is what to say when there is nothing to show.
+export function drawPages(g, pages, page, title, down = 0, none = 'Nothing yet') {
   g.text(title, 24, 62 + down, 0x28);
   if (pages.length > 1) { const n = `${page + 1}/${pages.length}`; g.text(n, 232 - n.length * 8, 62 + down, 0x10); }
   let y = TOP + down;
-  if (!pages[0].length) g.text('Nothing yet', 24, y, 0x00);
+  if (!pages[0].length) g.text(none, 24, y, 0x00);
   for (const q of pages[page]) {
     g.text(q.title, 24, y, q.done ? 0x00 : 0x21);
     if (q.done) g.text('Done', 200, y, 0x1a);
