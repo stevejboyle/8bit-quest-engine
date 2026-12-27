@@ -93,7 +93,7 @@ Read [docs/SCRIPTING.md](docs/SCRIPTING.md), then change something in `game/vill
 To start a new game, make a folder next to `game/` with its own `main.quest`, and play it at http://localhost:8080/?game=FOLDER. It can include any file from `game/`, such as the art and the arsenal. The guide has a tiny complete game to begin from.
 
 ```
-npm run check      # list every mistake in the scripts, and show the engine's version
+npm run check      # list every mistake in the scripts, and anything nobody could ever reach
 npm test           # test the script language and play through the demo, in a few seconds
 npm run test:long  # play it many times with different luck, and press random buttons in every Workshop room
 ```

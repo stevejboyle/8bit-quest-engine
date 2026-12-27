@@ -56,6 +56,17 @@ mechanic('sword bolt: flies at full health and hits from afar, one at a time', a
 mechanic('sword bolt: stays home after a hurt', at(8, 10, 'up', { items: armed, hp: 5 }), '  enemy dummy 8 2', async (t) => { await t.tap('a', 60); assert.ok(!t.actor('beam')); assert.equal(t.actor('enemy:dummy').hp, 3); });
 mechanic('sword: one swing hurts an enemy only once', at(8, 4, 'up', { items: armed, hp: 5 }), '  enemy dummy 8 3', async (t) => { await t.tap('a', 16); assert.equal(t.actor('enemy:dummy').hp, 2); });
 
+// ---- rafts ----
+const SEA = '  put 8 5 "d"\n  put 9 5 7 1 "~"', sails = at(8, 5, 'right', { items: { raft: 1 } });
+const ashore = async (t) => { t.hold('right'); await t.step(60); t.let('right'); await t.until(() => !t.w.player.sail && !t.w.slide); return [t.w.room.id, Math.round(t.w.player.x / 16), Math.round(t.w.player.y / 16)]; };
+mechanic('raft: sails on through the next room to the land there', sails, SEA, async (t) => {
+  assert.deepEqual(await ashore(t), ['nook', 4, 5]);
+  t.hold('right'); await t.step(20); t.let('right');
+  assert.ok(t.w.player.x > 4 * 16, 'the hero can walk on');
+}, '  put 0 5 4 1 "~"');
+mechanic('raft: stays at the dock if there is only rock at the other end', sails, SEA, async (t) => { assert.deepEqual(await ashore(t), ['cell', 8, 5]); }, '  put 0 5 4 1 "~"\n  put 4 5 "X"');
+mechanic('raft: stays at the dock if the sea has no other end', sails, SEA, async (t) => { assert.deepEqual(await ashore(t), ['cell', 8, 5]); }, '  put 0 5 16 1 "~"');
+
 // ---- bombs ----
 const bombs = (n) => ({ items: { bombs: n }, equipped: 'bombs' });
 mechanic('bomb: opens a weak wall, and hurts nobody who steps back', at(8, 1, 'up', bombs(2)), '  crack 8 0', async (t) => {

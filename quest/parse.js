@@ -72,6 +72,7 @@ export function parseTree(source, file, report = (e) => { throw e; }) {
 
 // ---- expressions: `has key and coins >= 5`, `not met_elder`, `score + 1` ----
 // Compiles to a function of (state) that returns a number. Collects names it uses into `uses`.
+// Each function also carries `tree`, the same condition as nested lists such as ['and', ['has', 'key'], ['var', 'met']]. See reach.js.
 // `uses.game` is the game being read. `uses.sky` is set if the answer changes with the time or weather, and `uses.luck` if it's random.
 const BUILTIN = {
   coins: (s) => s.coins, keys: (s) => keysHeld(s), health: (s) => s.hp, max_health: (s) => s.maxHp, true: () => 1, false: () => 0,
@@ -81,6 +82,8 @@ export const READ_ONLY = new Set(Object.keys(BUILTIN));
 export const CLOCK_WORDS = {
   hour: () => hourOf, day: () => dayOf, night: (clock) => (s) => +isNight(clock, s),
 };
+
+const as = (tree, f) => Object.assign(f, { tree });
 
 export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
   let i = 0;
@@ -94,14 +97,14 @@ export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
     if (t.word === undefined) fail('Text in quotes cannot be used in a condition.');
     const w = t.word;
     if (w === '(') { const v = or(); if (next()?.word !== ')') fail('A closing ) is missing.'); return v; }
-    if (w === '-') { const v = atom(); return (s) => -v(s); }
-    if (/^-?\d+(\.\d+)?$/.test(w)) { const v = +w; return () => v; }
-    if (w === 'has') { const id = name('has'); uses.items.push(id); return (s) => (s.items[id] ? 1 : 0); }
-    if (w === 'count') { const id = name('count'); uses.items.push(id); return (s) => s.items[id] || 0; }
-    if (w === 'full') { const id = name('full'); uses.items.push(id); return (s) => { const max = s.limits[id] || uses.max?.(id); return max && (s.items[id] || 0) >= max ? 1 : 0; }; }
-    if (w === 'random') { uses.luck = true; const v = atom(); return (s) => 1 + Math.floor(chance() * v(s)); }
-    if (BUILTIN[w]) return BUILTIN[w];
-    if (uses.game?.clock && Object.hasOwn(CLOCK_WORDS, w)) { uses.sky = true; return CLOCK_WORDS[w](uses.game.clock); }
+    if (w === '-') { const v = atom(); return as(['neg', v.tree], (s) => -v(s)); }
+    if (/^-?\d+(\.\d+)?$/.test(w)) { const v = +w; return as(['num', v], () => v); }
+    if (w === 'has') { const id = name('has'); uses.items.push(id); return as(['has', id], (s) => (s.items[id] ? 1 : 0)); }
+    if (w === 'count') { const id = name('count'); uses.items.push(id); return as(['count', id], (s) => s.items[id] || 0); }
+    if (w === 'full') { const id = name('full'); uses.items.push(id); return as(['full', id], (s) => { const max = s.limits[id] || uses.max?.(id); return max && (s.items[id] || 0) >= max ? 1 : 0; }); }
+    if (w === 'random') { uses.luck = true; const v = atom(); return as(['random', v.tree], (s) => 1 + Math.floor(chance() * v(s))); }
+    if (BUILTIN[w]) return as(['built', w], (s) => BUILTIN[w](s));
+    if (uses.game?.clock && Object.hasOwn(CLOCK_WORDS, w)) { uses.sky = true; return as(['clock', w], CLOCK_WORDS[w](uses.game.clock)); }
     // `weather rain`, or `weather rain in MAP`. On its own, "weather" is just a name.
     if (w === 'weather' && /^[A-Za-z]/.test(peek() ?? '') && !['and', 'or'].includes(peek())) {
       const kind = next().word;
@@ -109,35 +112,35 @@ export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
       let map = null;
       if (peek() === 'in') { next(); map = name('in'); (uses.maps ||= []).push(map); }
       uses.sky = true;
-      return (s) => +(weatherOn(uses.game, s, map || s.at.map) === kind);
+      return as(['weather', kind, map], (s) => +(weatherOn(uses.game, s, map || s.at.map) === kind));
     }
     // `quest NAME` is true while it's in the journal unfinished, and `quest NAME done` once it's finished.
     if (w === 'quest' && /^[A-Za-z]/.test(peek() ?? '') && !['and', 'or'].includes(peek())) {
       const id = next().word, want = peek() === 'done' ? next().word : 'open';
       (uses.quests ||= []).push(id);
-      return (s) => +(s.journal[id] === want);
+      return as(['quest', id, want], (s) => +(s.journal[id] === want));
     }
     // `clue NAME` is true once it's been found. `countdown left` is the seconds left, or 0 if none is running.
     if (w === 'clue' && /^[A-Za-z]/.test(peek() ?? '') && !['and', 'or'].includes(peek())) {
       const id = next().word;
       (uses.clues ||= []).push(id);
-      return (s) => +!!s.clues[id];
+      return as(['clue', id], (s) => +!!s.clues[id]);
     }
-    if (w === 'countdown' && peek() === 'left') { next(); return secondsLeft; }
+    if (w === 'countdown' && peek() === 'left') { next(); return as(['left'], (s) => secondsLeft(s)); }
     if (!/^[A-Za-z]\w*$/.test(w)) fail(`I don't understand "${w}" here.`);
     uses.vars.push(w);
-    return (s) => s.vars[w] || 0;
+    return as(['var', w], (s) => s.vars[w] || 0);
   }
   const chain = (sub, ops) => () => {
     let l = sub();
-    while (peek() in ops) { const f = ops[next().word], a = l, b = sub(); l = (s) => f(a(s), b(s)); }
+    while (peek() in ops) { const op = next().word, f = ops[op], a = l, b = sub(); l = as([op, a.tree, b.tree], (s) => f(a(s), b(s))); }
     return l;
   };
   const own = (o) => Object.assign(Object.create(null), o);
   const mul = chain(atom, own({ '*': (a, b) => a * b, '/': (a, b) => (b ? Math.floor(a / b) : 0), '%': (a, b) => (b ? a % b : 0) }));
   const add = chain(mul, own({ '+': (a, b) => a + b, '-': (a, b) => a - b }));
   const cmp = chain(add, own({ '<': (a, b) => +(a < b), '>': (a, b) => +(a > b), '<=': (a, b) => +(a <= b), '>=': (a, b) => +(a >= b), '==': (a, b) => +(a === b), '=': (a, b) => +(a === b), '!=': (a, b) => +(a !== b) }));
-  function not() { if (peek() === 'not') { next(); const v = not(); return (s) => (v(s) ? 0 : 1); } return cmp(); }
+  function not() { if (peek() === 'not') { next(); const v = not(); return as(['not', v.tree], (s) => (v(s) ? 0 : 1)); } return cmp(); }
   const and = chain(not, own({ and: (a, b) => (a && b ? 1 : 0) }));
   const or = chain(and, own({ or: (a, b) => (a || b ? 1 : 0) }));
   const result = or();
