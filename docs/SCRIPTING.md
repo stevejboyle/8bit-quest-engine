@@ -2,7 +2,7 @@
 
 A game is a set of `.quest` text files. Each game has its own folder, or is packed into one `.qpkg` file. The engine starts at its `main.quest` and reads whatever that includes. Order doesn't matter, and you can split things over as many files as you like: one per chapter works well.
 
-**Trying changes.** On the game page press **Edit script**, change something, and press **Run** (Ctrl or Cmd + Enter). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser.
+**Trying changes.** On the game page press **Edit**. **Rooms** lets you [draw rooms with the mouse](#drawing-rooms-with-the-mouse), and **Script** shows the text itself. Change something and press **Run** (Ctrl or Cmd + Enter in the script). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser.
 
 **Testing.** God mode keeps you alive while you try things. Pause, then blow on the cartridge: Up, B, B, B, Down, Start. The same code switches it off. It can also take you straight to any part of a game that lists places to go: see [Jumping about while testing](#jumping-about-while-testing).
 
@@ -79,6 +79,28 @@ More lines for this block, all optional:
 | `snow` | Snow falls on the title and the ending |
 | `fallen "Text"` | A line for the screen after a fall |
 | `clock` | Time passes, with day and night. See [Time and weather](#time-and-weather) |
+
+## Drawing rooms with the mouse
+
+Press **Edit**, then **Rooms**. It opens on the room the hero is in. Everything you do there is written into the script straight away, one line at a time, so you can switch between the two as you like. Comments and the rest of the file stay as they were.
+
+| To | Do this |
+|---|---|
+| Paint the ground | Pick a tile under **Ground** and drag. **Fill** changes a whole patch of one tile. A right click picks up the tile under the mouse |
+| Add something | Pick it under **Things** or **Enemies**, then click where it goes |
+| Move something | Drag it |
+| Change something | Click it. Choose another enemy, item or destination from the list, or edit its line of script |
+| Open another room | Choose it from the list, or click it under **Map** |
+| Add a room | Press a **+** under **Map**. It starts with walls that match its neighbours |
+| Undo | **Undo**, or Ctrl or Cmd + Z |
+
+The dim strips round the edge are the rooms next door, to help you line up the ways through. Blue boxes are warps, pink ones are `on step` events, and anything faint is only there some of the time.
+
+**Try this room** puts the hero in the room as a test run, which is never saved. Refresh the page and choose Continue to get back to your own game.
+
+A change that would stop the game from loading, such as a wall where a stairway arrives, is turned down with the reason. In a room made with `like=`, painting adds `put` lines. Painting a layout changes every room that copies it.
+
+What people say, events and new maps are still written in the script. A map grows to the right and down with **+**. To add rooms above or to the left, edit its `row` lines, but do it before anyone has progress worth keeping, because saves remember rooms by their place on the map.
 
 ## Rooms and maps
 
@@ -177,7 +199,7 @@ In God Mode, the title screen has "Jump to..." and pressing Down on the pause sc
 
 Any of these can also take:
 
-- `id=NAME`, to name it for `walk`, `face` and `remove`. Give chests and doors an id too: saves remember them by it, so you can reorder the room later without upsetting old saves.
+- `id=NAME`, to name it for `walk`, `face` and `remove`. Give chests and doors an id too (the room editor does): saves remember them by it, so you can reorder the room later without upsetting old saves.
 - `sprite=` and `palette=`, to change how it looks. A `sign` with `sprite=lamp` is a lamp the hero can use.
 - `appears=clear`, to stay hidden until an event.
 - `fires=NAME` on a `bush`, `crack`, `block` or `lock`, to send that event when it's burned, blown open, pushed or unlocked. This is how you hide a stairway: `bush 12 3 fires=found`, then `stairs 12 3 -> cellar 7 9 up appears=found`.

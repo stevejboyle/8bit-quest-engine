@@ -592,7 +592,7 @@ export function compile(files) {
   const solid = (room, x, y) => game.tiles[game.rooms[room].art[y][x]].solid;
   for (const [p, n] of places) {
     if (!game.spots[p.room]) fail(n, `The room "${p.room}" isn't placed in any map.`);
-    if (solid(p.room, p.x, p.y) && !changed.has(p.room)) fail(n, `${p.room} ${p.x} ${p.y} is inside a solid tile.`);
+    if (solid(p.room, p.x, p.y) && !changed.has(p.room)) fail(n, `${p.room} ${p.x} ${p.y} is inside a solid tile, so nobody can arrive there.`);
   }
   for (const [id, n] of wantIds) if (!ids.has(id)) fail(n, `Nothing has id=${id}.${guess(id, ids)}`);
   for (const [v, n] of reads) if (!writes.has(v)) warn(n, `"${v}" is checked but never set.${guess(v, writes) || (v in CLOCK_WORDS ? ' For the time of day, add a clock line to the game block.' : '')}`);

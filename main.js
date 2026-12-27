@@ -5,6 +5,8 @@ import { gather, compile } from './quest/compile.js';
 import { ENTRY } from './quest/pack.js';
 import { library, loadBuiltIn } from './library.js';
 import { addShelf } from './shelf.js';
+import { addRooms } from './rooms.js';
+import { newState } from './engine/state.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen'), problem = $('problem');
@@ -19,12 +21,15 @@ function showProblem(e) {
 }
 
 // Loads the scripts. With `keep`, the hero carries on from where they stand.
-async function boot(keep) {
+// `begin(state, game)` can give another state to play from instead. `state` is null if nobody is playing.
+async function boot(keep, begin) {
   const next = await gather(ENTRY, async (name) => edits[name] ?? current.read(name));
   const { game: g, warnings } = compile(next);
   files = next;
-  const world = keep && game?.world?.(), state = world?.state;
-  if (state) Object.assign(state.at, { x: world.player.x / 16, y: world.player.y / 16, dir: world.player.dir });
+  const world = keep && game?.world?.();
+  let state = world?.state;
+  if (begin) state = begin(state, g);
+  else if (state) Object.assign(state.at, { x: world.player.x / 16, y: world.player.y / 16, dir: world.player.dir });
   const input = engine?.input, muted = engine?.audio.muted;
   engine?.stop(); engine?.audio.stop(); engine?.audio.ctx?.close();
   g.install();
@@ -94,8 +99,58 @@ pad.addEventListener('pointermove', (e) => { if (pad.hasPointerCapture(e.pointer
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, () => padTo(null));
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('#pads')) e.preventDefault(); });
 
-// ---- script editor ----
 const keepDrafts = () => library.setEdits(current.id, edits);
+
+// ---- the editor: rooms, and the scripts behind them ----
+// The scripts as they stand now, whether or not they are running yet.
+const texts = () => Object.fromEntries(Object.keys(files).map((f) => [f, edits[f] ?? files[f]]));
+const rooms = addRooms({
+  texts,
+  // Takes changed scripts, and returns what `back` needs to undo it.
+  change(next) {
+    const was = { edits: { ...edits }, texts: texts() };
+    for (const f in next) if (next[f] !== was.texts[f]) edits[f] = next[f];
+    keepDrafts();
+    return was;
+  },
+  back(was) {
+    const now = { edits: { ...edits }, texts: texts() };
+    edits = { ...was.edits };
+    for (const f in was.texts) if (!(f in edits)) files[f] = was.texts[f];
+    keepDrafts();
+    return now;
+  },
+  hero() { const w = game?.world?.(); return w ? w.room.id : null; },
+  // Drawing the rooms borrows the engine's list of enemies, so this puts the running game's back.
+  restore() { game?.install?.(); },
+  script(file, line) { showView('script'); goTo(file, line); },
+  say,
+  // Plays from a spot in a room, as a test run that is never saved.
+  async visit(room, { x, y }) {
+    let fresh = false;
+    await boot(true, (state, g) => {
+      const at = { ...g.spots[room], x, y, dir: 'down' };
+      const from = state || library.slot(current.id).read() || (fresh = true, newState(g.start()));
+      return { ...structuredClone(from), hp: from.maxHp, at, checkpoint: at, entrance: at, test: true };
+    });
+    if (fresh && game.begin) { const w = game.world(); w.queue.unshift(() => game.begin(w)); }
+    listFiles();
+    canvas.focus();
+  },
+});
+
+let view = 'rooms';
+function showView(name) {
+  view = name;
+  for (const v of ['rooms', 'script']) $('show-' + v).setAttribute('aria-pressed', v === name);
+  $('rooms').hidden = name !== 'rooms'; $('scripts').hidden = name !== 'script';
+  if (name === 'rooms') { rooms.show(); return; }
+  if (!(open in files)) open = ENTRY;
+  listFiles(); openFile(open);
+}
+$('show-rooms').onclick = () => showView('rooms');
+$('show-script').onclick = () => showView('script');
+
 const text = $('script'), pick = $('file'), report = $('report');
 let open = ENTRY;
 
@@ -108,11 +163,23 @@ function say(lines, bad) { report.textContent = lines; report.className = bad ? 
 function showEditor(on) {
   $('editor').hidden = !on;
   $('edit').setAttribute('aria-expanded', on);
-  if (on) { if (!(open in files)) open = ENTRY; listFiles(); openFile(open); $('editor').scrollIntoView({ block: 'nearest' }); }
+  if (!on) return;
+  // Nobody should get hurt while their back is turned.
+  const w = game?.world?.();
+  if (w && engine.top === w && !w.busy && !w.slide) engine.push(game.pauseScene(w));
+  showView(view); $('editor').scrollIntoView({ block: 'nearest' });
+}
+// Shows a line of a script, and selects it.
+function goTo(file, line) {
+  if (file !== open) { listFiles(); pick.value = file; openFile(file); }
+  const lines = text.value.split('\n'), from = lines.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+  text.focus();
+  text.setSelectionRange(from, from + (lines[line - 1] || '').length);
+  text.scrollTop = Math.max(0, (line - 5) * parseFloat(getComputedStyle(text).lineHeight));
 }
 $('edit').onclick = () => showEditor($('editor').hidden);
 pick.onchange = () => openFile(pick.value);
-text.oninput = () => { edits[open] = text.value; $('undo').disabled = false; keepDrafts(); };
+text.oninput = () => { rooms.reset(true); edits[open] = text.value; $('undo').disabled = false; keepDrafts(); };
 text.onkeydown = (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); $('run').click(); }
 };
@@ -124,16 +191,10 @@ $('run').onclick = async () => {
     canvas.focus();
   } catch (e) {
     say(e.message, true);
-    if (e.at) {
-      if (e.at.file !== open) { listFiles(); pick.value = e.at.file; openFile(e.at.file); }
-      const lines = text.value.split('\n'), from = lines.slice(0, e.at.line - 1).join('\n').length + (e.at.line > 1 ? 1 : 0);
-      text.focus();
-      text.setSelectionRange(from, from + (lines[e.at.line - 1] || '').length);
-      text.scrollTop = Math.max(0, (e.at.line - 5) * parseFloat(getComputedStyle(text).lineHeight));
-    }
+    if (e.at) { showView('script'); say(e.message, true); goTo(e.at.file, e.at.line); }
   }
 };
-$('undo').onclick = async () => { delete edits[open]; keepDrafts(); try { files[open] = await current.read(open); } catch { /* a file made in the editor */ } openFile(open); listFiles(); say('This file is back to the original. Press Run to play it.', false); };
+$('undo').onclick = async () => { rooms.reset(true); delete edits[open]; keepDrafts(); try { files[open] = await current.read(open); } catch { /* a file made in the editor */ } openFile(open); listFiles(); say('This file is back to the original. Press Run to play it.', false); };
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(text.value); say(`Copied ${open}.`); } catch { text.select(); say('Press Ctrl+C or Cmd+C to copy the selected script.'); }
 };
@@ -145,6 +206,7 @@ async function play(next) {
   files = {};
   game = null;
   open = ENTRY;
+  rooms.reset();
   library.setLast(next.id);
   say('Change something, then press Run (Ctrl or Cmd + Enter). You stay where you are in the game.');
   try { await boot(false); } catch (e) { await rescue(e); }
@@ -163,6 +225,7 @@ async function rescue(e) {
   if (!files[ENTRY] && current.files) files = { ...current.files };
   if (!files[ENTRY]) return;
   if (e.at?.file in files) open = e.at.file;
+  view = 'script';
   document.title = document.querySelector('h1').textContent = current.id;
   showEditor(true);
   say(why, true);

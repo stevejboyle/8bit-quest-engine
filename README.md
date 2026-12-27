@@ -82,7 +82,7 @@ In a game that lists places to jump to, such as Lantern Hollow, God Mode also ad
 
 ## Make your own
 
-Read [docs/SCRIPTING.md](docs/SCRIPTING.md), then change something in `game/village.quest`. The **Edit script** button on the page runs changes on the spot.
+Read [docs/SCRIPTING.md](docs/SCRIPTING.md), then change something in `game/village.quest`. The **Edit** button on the page runs changes on the spot, and lets you paint rooms and place enemies with the mouse.
 
 To start a new game, make a folder next to `game/` with its own `main.quest`, and play it at http://localhost:8080/?game=FOLDER. It can include any file from `game/`, such as the art and the arsenal. The guide has a tiny complete game to begin from.
 
@@ -110,11 +110,11 @@ Progress isn't stored in the package. Opening a newer version of a game and choo
 |---|---|
 | `game/` | The demo, all in script, and `arsenal.quest`, a kit of tools, enemies and bosses for any game |
 | `workshop/` | The test area |
-| `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands, `pack.js` reads and writes packages |
-| `main.js`, `shelf.js`, `library.js`, `sync.js` | The page: the player and editor, the Games panel, where opened games are kept, and sharing them and progress through the server |
+| `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands, `edit.js` makes the room editor's changes, `pack.js` reads and writes packages |
+| `main.js`, `rooms.js`, `shelf.js`, `library.js`, `sync.js` | The page: the player and script editor, the room editor, the Games panel, where opened games are kept, and sharing them and progress through the server |
 | `engine/` | Rooms, hero, enemies, drawing, sound, input, menus, saving |
 | `scripts/` | The commands: `serve`, `check`, `pack` and `build`. `store.mjs` is the server's side of keeping games and progress |
-| `test/` | Tests for the script language, packages and the engine |
+| `test/` | Tests for the script language, packages, the room editor's changes and the engine |
 | `docs/` | The scripting guide |
 
 To add a story command, add an entry to `quest/commands.js`. To add a kind of enemy movement, add one to `engine/behaviors.js`. To add a kind of B-button tool, add one to `engine/tools.js`.
