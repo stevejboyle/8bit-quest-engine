@@ -102,6 +102,20 @@ test('warns about things a save couldn\'t tell apart, but not two versions of on
   assert.equal(extra('  chest 3 8 tonic id=box when met_elder\n  chest 5 8 tonic id=box when not met_elder\n'), '');
 });
 
+test('a save from a newer engine is never written over, and the title says why it can\'t be opened', () => {
+  const theirs = JSON.stringify({ ...newState({ room: 'home' }), version: 2 }), kept = new Map([['q', theirs]]);
+  const slot = new SaveSlot('q', { read: (k) => JSON.parse(kept.get(k) ?? 'null'), write: (k, v) => { kept.set(k, JSON.stringify(v)); return true; } });
+  assert.deepEqual([slot.read(), slot.newer, slot.write(newState({}))], [null, true, false]);
+  assert.equal(kept.get('q'), theirs);
+  const { game } = compile(files), said = [];
+  const e = { dev: false, frame: 0, audio: { play() {} }, scenes: [], push(s) { this.scenes.push(s); return s; }, replaceAll(s) { this.scenes = [s]; s.enter?.(this); } };
+  addScreens(e, game, slot); game.title_();
+  assert.deepEqual(e.scenes[1].items.map((i) => i.label), ['Start']);
+  const nothing = () => {}, ctx = { save: nothing, restore: nothing, translate: nothing, scale: nothing };
+  e.scenes[0].draw({ ctx, clear: nothing, rect: nothing, sprite: nothing, text: nothing, center: (s) => said.push(s) }, e);
+  assert.ok(said.includes('Your save needs a newer engine'));
+});
+
 // ---- where a save picks up ----
 test('a save picks up where the hero came into the room, however it was made', async () => {
   const t = play(files), { w } = t;

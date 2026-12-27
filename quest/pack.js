@@ -8,6 +8,8 @@ export class PackError extends Error { plain = true; }
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
 const crc32 = (bytes) => { let c = ~0; for (const b of bytes) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
 
+const tooLarge = () => new PackError('This package is damaged: a file in it is larger than it claims.');
+
 // Runs bytes through a compression stream, giving up if more than `max` come out.
 async function pipe(bytes, stream, max = Infinity) {
   const out = [];
@@ -15,10 +17,27 @@ async function pipe(bytes, stream, max = Infinity) {
   const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
   for (let r; !(r = await reader.read()).done;) {
     size += r.value.length;
-    if (size > max) { reader.cancel().catch(() => {}); throw new PackError('This package is damaged: a file in it is larger than it claims.'); }
+    if (size > max) { reader.cancel().catch(() => {}); throw tooLarge(); }
     out.push(r.value);
   }
   return new Uint8Array(await new Blob(out).arrayBuffer());
+}
+
+// Node before 20.12 can't stream a zip's kind of compression, but has its own zlib. A browser never asks for that.
+const zlib = () => { const name = 'node:zlib'; return globalThis.process?.versions?.node ? import(name) : null; };
+async function deflate(raw) {
+  let stream;
+  try { stream = new CompressionStream('deflate-raw'); } catch (e) { const z = await zlib(); if (!z) throw e; return new Uint8Array(z.deflateRawSync(raw)); }
+  return pipe(raw, stream);
+}
+async function inflate(data, size) {
+  let stream;
+  try { stream = new DecompressionStream('deflate-raw'); } catch (e) {
+    const z = await zlib();
+    if (!z) throw e;
+    try { return new Uint8Array(z.inflateRawSync(data, { maxOutputLength: Math.max(1, size) })); } catch (x) { throw x.code === 'ERR_BUFFER_TOO_LARGE' ? tooLarge() : x; }
+  }
+  return pipe(data, stream, size);
 }
 
 // The title in a game's main file.
@@ -34,7 +53,7 @@ export async function writePack(files, date = new Date()) {
   for (const [name, text] of Object.entries(files)) {
     const title = enc.encode(name), raw = enc.encode(text);
     let data = raw, method = 0;
-    try { data = await pipe(raw, new CompressionStream('deflate-raw')); method = 8; } catch { /* an old browser: store it as it is */ }
+    try { data = await deflate(raw); method = 8; } catch { /* an old browser: store it as it is */ }
     // The fields that the file's own header and the index at the end have in common.
     const common = (v, o) => {
       v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 4, method, true); v.setUint16(o + 6, time, true); v.setUint16(o + 8, day, true);
@@ -73,7 +92,7 @@ export async function readPack(bytes) {
       if (method !== 0 && method !== 8) throw new PackError('This package uses a kind of compression that isn\'t supported. Make it again as an ordinary zip.');
       if ((total += size) > LIMIT) throw new PackError('This package is too big.');
       const start = from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true), data = bytes.subarray(start, start + packed);
-      const raw = method ? await pipe(data, new DecompressionStream('deflate-raw'), size) : data;
+      const raw = method ? await inflate(data, size) : data;
       if (raw.length !== size || crc32(raw) !== crc) throw damaged();
       Object.defineProperty(files, name, { value: dec.decode(raw), enumerable: true, configurable: true, writable: true });
     }

@@ -1,0 +1,89 @@
+{
+ "version": 1,
+ "at": {
+  "room": "throne",
+  "map": "hollow",
+  "rx": 1,
+  "ry": 0,
+  "x": 7.0625,
+  "y": 11,
+  "dir": "up"
+ },
+ "checkpoint": {
+  "map": "hollow",
+  "rx": 1,
+  "ry": 2,
+  "x": 7,
+  "y": 10,
+  "dir": "up"
+ },
+ "entrance": {
+  "map": "hollow",
+  "rx": 1,
+  "ry": 2,
+  "x": 7,
+  "y": 10,
+  "dir": "up"
+ },
+ "hp": 3,
+ "maxHp": 6,
+ "coins": 1,
+ "items": {
+  "sword": 1,
+  "gatekey": 1,
+  "bombs": 1
+ },
+ "equipped": "bombs",
+ "flags": {
+  "@home/swordchest/looted": true,
+  "got/sword": true,
+  "@wood/on enter once": true,
+  "got/coin": true,
+  "@wood/clear": true,
+  "@wood/keychest/looted": true,
+  "got/gatekey": true,
+  "got/heart": true,
+  "@gate/lock_7_3/gone": true,
+  "@crypt/clear": true,
+  "@crypt/bombchest/looted": true,
+  "got/bombs": true,
+  "@pools/poolcrack/gone": true,
+  "@vault/switch": true,
+  "@vault/vaultkey/looted": true,
+  "got/smallkey": true,
+  "@hub/lock_7_0/gone": true,
+  "@throne/on enter once": true,
+  "@throne/clear": true,
+  "@throne/prize": true
+ },
+ "vars": {
+  "king_beaten": 1
+ },
+ "seen": {
+  "@home": true,
+  "@village": true,
+  "@wood": true,
+  "@lake": true,
+  "@gate": true,
+  "@entry": true,
+  "@hub": true,
+  "@crypt": true,
+  "@pools": true,
+  "@vault": true,
+  "@throne": true
+ },
+ "frames": 4103,
+ "keyring": {
+  "": 0
+ },
+ "dungeon": "",
+ "charts": {},
+ "limits": {},
+ "jinxed": false,
+ "terrain": {},
+ "skies": {},
+ "journal": {},
+ "clues": {},
+ "seed": 627073940,
+ "named": true
+}

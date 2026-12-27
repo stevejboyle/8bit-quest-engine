@@ -1,4 +1,4 @@
-# What 0.9.0 has been tried on
+# What 1.0.0 has been tried on
 
 Checked on 2026-12-27, on a rented Linux machine with 4 cores of an Intel Xeon at 2.6 GHz, no graphics card and no speakers. Nobody has yet gone through this list on a phone, a tablet, a Mac or a Windows computer. One player with an iPhone Duo says the page looks good there, without details of what was tried.
 
@@ -34,10 +34,10 @@ The game runs at 60 steps a second. A frame has 16.7 ms to do its work in.
 
 | Where | Chrome 159 | Firefox 162 | WebKitGTK 2.52 |
 |---|---|---|---|
-| The Workshop's hall, 11 things | 0.5 to 2.3 ms | 1 to 3 ms | 3 to 12 ms |
-| A crowd of 40 in a storm, 84 things with their shots | 1.6 to 6.4 ms | 1 to 5 ms | 11 to 22 ms |
+| The Workshop's hall, 11 things | 0.4 to 1.7 ms | 1 to 2 ms | 1 to 2 ms |
+| A crowd of 40 in a storm, 84 things with their shots | 1.2 to 3.9 ms | 1 to 3 ms | 3 to 6 ms |
 
-The work is the median, then the slowest one in a hundred. This machine draws without a graphics card, which WebKitGTK feels most: it showed about 40 frames a second there, and still played at full speed.
+The work is the median, then the slowest one in a hundred. With the machine's other cores busy as well, WebKitGTK dropped to about 40 frames a second, since it draws without a graphics card here. The game still ran at full speed.
 
 Chrome slowed down 8 times, in place of a slow phone, still ran 60 steps a second in a storm with a crowd, with 11 to 12 ms to draw a frame. That is close to the limit, so a phone slower than that may drop frames.
 
@@ -56,14 +56,26 @@ In Chrome, one page left open:
 
 | Games | Seeds from | Play | Result |
 |---|---|---|---|
-| Lantern Hollow and the Workshop, on 0.9.0 as it stands | 1 | 24 hours in 53 seconds: 1,665 falls, 1,539 loads, 7,866 rooms, 7,308 saves, 743 new games | Nothing went wrong. 13.3 MB in use after 3 hours, 11.1 MB at the end |
-| The same, just before the version number changed | 1000 | 500 hours | Nothing went wrong. 12.4 MB after 125 hours, 11.8 MB at the end |
-| [Dwell Time](https://github.com/stevejboyle/8bit-quest-games), the same way | 50000 | 374 hours | Nothing went wrong. 13 to 16 MB throughout |
+| Lantern Hollow and the Workshop | 1 | 24 hours in 51 seconds: 1,668 falls, 1,538 loads, 7,899 rooms, 7,308 saves, 741 new games | Nothing went wrong. 13.1 MB in use after 3 hours, 10.9 MB at the end |
+| The same, on 0.9.0 before its version number changed | 1000 | 500 hours | Nothing went wrong. 12.4 MB after 125 hours, 11.8 MB at the end |
+| [Dwell Time](https://github.com/stevejboyle/8bit-quest-games) 1.0.1 | 100000 and 200000 | 120 hours | Nothing went wrong. About 15 MB throughout |
 
 This is 24 hours of play, not 24 hours on the clock, and it runs without a browser. A page left open for a whole day in a browser hasn't been tried.
 
+## A whole game, a fresh copy and old saves
+
+- **Dwell Time 1.0.1**, a game of 77 rooms, was played by a script from the title to the ending in Chromium, with developer mode off. It fell five times. After the first, the script couldn't find its way back and was started again from the last stage it had finished.
+- **Lantern Hollow** is played from start to finish 13 times by the tests, with a save and a reload on the way.
+- **A fresh copy** of the repository plays, checks, builds and packs both samples with only the README's commands, in Node 22. The tests and a build also pass in Node 18.
+- **The guide's tiny game**, copied out of it as printed, checks, packs and builds. Nobody but its author has followed the guide yet.
+- **Saves** from 0.2.1 open here. One from 1.0.0 was opened in 0.2.3 and 0.9.0 as well, with its chests and doors as they were.
+
+The browser checks, their speed table, the 24-hour run of the samples, all the tests and the play through Dwell Time were done on commit `a466e7d`. What came after it changed only this page. The long run of Dwell Time and the fresh copy were done up to two commits earlier, and the difference is how packages are read and written in Node 18, and one test. The memory figures, the slowed-down Chrome and the 256-room map were measured on 0.9.0.
+
 ## Found and fixed
 
+- Packages wouldn't open in Node 18, the oldest the README allows and the one Ubuntu 24.04 installs (1.0.0).
+- A save from a newer engine would have been written over by a new game. Now it's left alone, and the title says why (1.0.0).
 - With more than 18 tools, those past the 18th could be picked but not seen. Now the list scrolls to the one in hand.
 - With more than 18 other belongings, the rest were never shown. Now they have pages of their own, with names, under Up on the pause screen.
 

@@ -88,7 +88,7 @@ game "Title"
   engine 0.2
 ```
 
-If someone opens the game in an older engine, they're told to update it, instead of getting a list of words that engine doesn't know. Put in the version you made the game with. `npm run check` ends with it, and it's the `version` in `package.json`. `0.2` and `0.2.0` mean the same.
+If someone opens the game in an older engine, they're told to update it, instead of getting a list of words that engine doesn't know. Put in the version you made the game with, or the oldest one you have tried it in. `npm run check` ends with it, and it's the `version` in `package.json`. `0.2` and `0.2.0` mean the same.
 
 The line is optional. A game without it plays in any engine that knows everything in its script. If one uses a word the engine doesn't know, the list of problems also says that the game may need a newer engine.
 
