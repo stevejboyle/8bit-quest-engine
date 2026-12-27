@@ -120,7 +120,7 @@ The engine's version is in `package.json` and `quest/version.js`, and at the bot
 
 When you add something to the script language, raise the middle number in both files.
 
-From 1.0 on, games, packages and saves keep working in every later 1.x. [docs/STABILITY.md](docs/STABILITY.md) says what that covers, and [docs/RELEASE-1.0.0.md](docs/RELEASE-1.0.0.md) has what's new, the known limits, how to upgrade and how to go back.
+From 1.0 on, games, packages and saves keep working in every later 1.x. [docs/STABILITY.md](docs/STABILITY.md) says what that covers, and [docs/RELEASE-1.0.0.md](docs/RELEASE-1.0.0.md) has what's new, the known limits, how to upgrade and how to go back. Fixes since then: [1.0.1](docs/RELEASE-1.0.1.md).
 
 ## Layout
 
