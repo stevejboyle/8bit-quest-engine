@@ -61,7 +61,7 @@ export function tilePatch(args, n, ctx, form) {
 }
 
 // Fills {name} in text with a variable, or coins, keys and so on.
-function fill(text, n, ctx) {
+export function fill(text, n, ctx) {
   ctx.checkText(text, n);
   const parts = text.split(/\{([^}]*)\}/).map((p, i) => (i % 2 ? expr(p.trim().split(/\s+/).map((word) => ({ word })), n, ctx) : p));
   return (s) => parts.map((p) => (typeof p === 'string' ? p : p(s))).join('');
@@ -173,6 +173,15 @@ export const commands = {
   // light: lights up a dark room until the hero leaves. darken puts it out again.
   light(n, ctx, args) { words(args, n, 0, 0, 'light'); return async (w) => { w.lit = true; }; },
   darken(n, ctx, args) { words(args, n, 0, 0, 'darken'); return async (w) => { w.lit = false; }; },
+  // quest NAME  or  quest NAME done, with an optional `quietly`: writes it in the journal, or ticks it off
+  quest(n, ctx, args) {
+    const quiet = args.at(-1)?.word === 'quietly', form = 'quest NAME  or  quest NAME done';
+    const [id, done] = words(quiet ? args.slice(0, -1) : args, n, 1, 2, form);
+    if (done !== undefined && done !== 'done') fail(n, `Write it as: ${form}`);
+    ctx.need('quest', id, n);
+    ctx.begins(id);
+    return async (w) => w.quest(id, done || 'open', quiet);
+  },
   // time 20  or  time dawn  or  time dusk, with an optional `quietly`: moves on to that hour. time stop and time go hold the clock.
   time(n, ctx, args) {
     const form = 'time 20  or  time dawn  or  time dusk  or  time stop  or  time go';

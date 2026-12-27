@@ -41,6 +41,7 @@ room drained like=cross doors=right,down
     change 3 3 7 2 "-"
     wait 15
     change "o" "-"
+    quest pool done
   on flute
     change back
     sound secret

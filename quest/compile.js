@@ -1,7 +1,7 @@
 // Turns .quest files into the game data the engine runs, and checks everything on the way.
 // Errors stop the game from loading. Warnings are likely mistakes that still run.
 import { parseTree, parseExpr, QuestError, CLOCK_WORDS } from './parse.js';
-import { compileBlock, tilePatch } from './commands.js';
+import { compileBlock, tilePatch, fill } from './commands.js';
 import { color } from '../engine/gfx.js';
 import { hasGlyph } from '../engine/font.js';
 import { parseChannel, noteFreq } from '../engine/audio.js';
@@ -9,9 +9,11 @@ import { behaviors, enemyFromScript } from '../engine/behaviors.js';
 import { DIRS } from '../engine/input.js';
 import { tools } from '../engine/tools.js';
 import { WEATHERS } from '../engine/sky.js';
+import { NOTE_WIDTH, TITLE_WIDTH } from '../engine/journal.js';
+import { wrap } from '../engine/ui.js';
 
 const COLS = 16, ROWS = 12;
-const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'layout', 'room', 'scene'];
+const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'layout', 'room', 'scene', 'quest'];
 const CHANNELS = ['lead', 'harmony', 'bass', 'drums'];
 // How each kind of item works. Those in `tools` go on the B button. The rest work by being owned or picked up.
 const ITEM_USES = ['coins', 'key', 'heart', 'heal', 'freeze', 'map', 'compass', 'sword', 'shield', 'armor', 'raft', 'ladder', 'glove', 'masterkey', ...Object.keys(tools), 'keepsake'];
@@ -80,8 +82,8 @@ export function compile(files) {
   }
   if (!gameNode) throw new QuestError('There is no "game" block. Add one, such as: game "My Quest"');
 
-  const game = { title: '', sprites: {}, palettes: {}, tiles: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {} };
-  const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [], changed = new Set();
+  const game = { title: '', sprites: {}, palettes: {}, tiles: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {}, quests: {} };
+  const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [], changed = new Set(), begun = new Set();
   let here = null; // the room being read
 
   const ctx = {
@@ -89,9 +91,10 @@ export function compile(files) {
     get clock() { return game.clock; },
     // Reads a condition. `live` means it can change while the hero stands there, as the hour or weather turns.
     condition(toks, n) {
-      const uses = { items: [], vars: [], maps: [], game, max: (id) => game.items[id].max }, test = parseExpr(toks, n.at, uses);
+      const uses = { items: [], vars: [], maps: [], quests: [], game, max: (id) => game.items[id].max }, test = parseExpr(toks, n.at, uses);
       uses.items.forEach((id) => ctx.need('item', id, n));
       uses.maps.forEach((id) => ctx.need('map', id, n));
+      uses.quests.forEach((id) => ctx.need('quest', id, n));
       uses.vars.forEach((v) => ctx.readsVar(v, n));
       return { test, live: !!uses.sky && !uses.luck };
     },
@@ -105,6 +108,7 @@ export function compile(files) {
     needId(id, n) { wantIds.push([id, n]); },
     readsVar(v, n) { if (!reads.has(v)) reads.set(v, n); },
     writesVar(v) { writes.add(v); },
+    begins(quest) { begun.add(quest); },
     checkText(text, n) {
       for (const ch of text) if (ch !== '\n' && !hasGlyph(ch) && !'{}'.includes(ch)) fail(n, `The game font has no "${ch}".${'\u2018\u2019\u201c\u201d'.includes(ch) ? ' Use straight quotes.' : '\u2013\u2014'.includes(ch) ? ' Use a plain - instead.' : ''}`);
     },
@@ -337,6 +341,21 @@ export function compile(files) {
   }
 
   for (const [id, n] of nodes.scene) game.scenes[id] = compileBlock(n.children, ctx);
+
+  // ---- the journal ----
+  for (const [id, n] of nodes.quest) {
+    const { texts: [title] } = line(n, { skip: 2 });
+    if (!title || title.length > TITLE_WIDTH) fail(n, `Give the quest a title of ${TITLE_WIDTH} letters or fewer: quest ${id} "The lost cat"`);
+    const notes = [];
+    children(n, { note: (c) => {
+      const cut = c.tokens.findIndex((t) => t.word === 'when'), said = cut < 0 ? c.tokens.slice(1) : c.tokens.slice(1, cut);
+      if (said.length !== 1 || said[0].str === undefined) fail(c, 'Write it as: note "What to do"  or  note "What to do" when CONDITION');
+      if (wrap(said[0].str, NOTE_WIDTH).length > 6) fail(c, 'This note is too long for the journal. Keep it to about 140 letters.');
+      notes.push({ text: fill(said[0].str, c, ctx), when: cut < 0 ? null : ctx.condition(c.tokens.slice(cut + 1), c).test });
+    } });
+    if (!notes.length) fail(n, 'Say what there is to do, on a line underneath: note "Look by the pond."');
+    game.quests[id] = { id, title, notes };
+  }
 
   // ---- room layouts ----
   // A room draws its own art, or takes it from a layout or another room with like=NAME.
@@ -577,6 +596,7 @@ export function compile(files) {
   }
   for (const [id, n] of wantIds) if (!ids.has(id)) fail(n, `Nothing has id=${id}.${guess(id, ids)}`);
   for (const [v, n] of reads) if (!writes.has(v)) warn(n, `"${v}" is checked but never set.${guess(v, writes) || (v in CLOCK_WORDS ? ' For the time of day, add a clock line to the game block.' : '')}`);
+  for (const [id, n] of nodes.quest) if (!begun.has(id)) warn(n, `Nothing starts the quest "${id}". Where the hero is asked to do it, add: quest ${id}`);
   for (const [id, room] of Object.entries(game.rooms)) {
     if (!game.spots[id]) warn(nodes.room.get(id), `The room "${id}" isn't placed in any map.`);
     for (const a of room.actors) {

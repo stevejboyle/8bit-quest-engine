@@ -23,7 +23,7 @@ npm run build                # writes dist/game.html
 npm run build -- workshop    # writes dist/workshop.html
 ```
 
-Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses. While paused you can pick an item, see the map and save. A game with `autosave` in its script also saves by itself on entering each room. Gamepads and touch screens work too.
+Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses. While paused you can pick an item, press Up for the map and the quest journal, and save. A game with `autosave` in its script also saves by itself on entering each room. Gamepads and touch screens work too.
 
 ## Run it on a server
 

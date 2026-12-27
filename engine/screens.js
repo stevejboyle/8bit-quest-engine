@@ -4,6 +4,7 @@ import { Menu, wrap } from './ui.js';
 import { World } from './world.js';
 import { newState, SaveSlot, keysHeld } from './state.js';
 import { floors, chartOf, drawChart } from './chart.js';
+import { pagesOf, drawJournal } from './journal.js';
 import { snowfall } from './snow.js';
 import { clockText } from './sky.js';
 
@@ -103,31 +104,41 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     }
   };
 
+  // Up and down turn the pages: belongings, then the map, then the journal if this game has one.
+  const pages = ['items', 'map', ...(Object.keys(game.quests || {}).length ? ['journal'] : [])];
   game.pauseScene = (w) => ({
     overlay: true,
-    secrets: true, note: '', chart: null, floor: 0,
-    update(e) {
-      if (!this.chart && canJump() && e.input.tapped('down')) { w.sfx('ok'); jumpMenu(); return; }
-      if (e.input.tapped('up') || e.input.tapped('down')) {
+    secrets: true, note: '', page: 'items', chart: null, floor: 0, leaf: 0,
+    turnTo(page) {
+      this.page = page;
+      if (page === 'map') {
         const all = floors(w);
         this.floor = Math.max(0, all.indexOf(w.map));
-        this.chart = this.chart ? null : chartOf(w, all[this.floor]);
+        this.chart = chartOf(w, all[this.floor]);
         this.many = all.length > 1;
+      } else if (page === 'journal') { this.journal = pagesOf(game, w.state); this.leaf = 0; this.many = this.journal.length > 1; }
+      w.sfx('move');
+    },
+    update(e) {
+      if (this.page === 'items' && canJump() && e.input.tapped('down')) { w.sfx('ok'); jumpMenu(); return; }
+      const turn = e.input.tapped('up') - e.input.tapped('down');
+      if (turn) this.turnTo(pages[(pages.indexOf(this.page) + turn + pages.length) % pages.length]);
+      const step = e.input.tapped('right') - e.input.tapped('left');
+      if (step && this.page === 'items') { game.nextItem(w, step); w.sfx('move'); }
+      else if (step && this.many) {
+        const all = floors(w), next = (i, n) => (i + step + n) % n;
+        if (this.page === 'map') { this.floor = next(this.floor, all.length); this.chart = chartOf(w, all[this.floor]); } else this.leaf = next(this.leaf, this.journal.length);
         w.sfx('move');
       }
-      if (this.chart) {
-        const step = e.input.tapped('right') - e.input.tapped('left'), all = floors(w);
-        if (step && all.length > 1) { this.floor = (this.floor + step + all.length) % all.length; this.chart = chartOf(w, all[this.floor]); w.sfx('move'); }
-      } else if (e.input.tapped('right')) { game.nextItem(w, 1); w.sfx('move'); }
-      else if (e.input.tapped('left')) { game.nextItem(w, -1); w.sfx('move'); }
       if (e.input.pressed('a')) { const ok = game.save(w); this.note = ok ? 'Saved' : w.state.test ? 'Test run, so not saved' : 'Could not save'; w.sfx(ok ? 'heal' : 'deny'); }
-      if (e.input.pressed('start') || (e.input.pressed('b') && !this.chart)) { w.sfx('back'); e.remove(this); }
+      if (e.input.pressed('start') || (e.input.pressed('b') && this.page === 'items')) { w.sfx('back'); e.remove(this); }
     },
     draw(g, e) {
       g.window(8, 52, 240, 180);
-      if (this.chart) {
-        drawChart(g, this.chart, w, e.frame);
-        g.text(this.note || (this.many ? '< > floors   UP items' : 'UP items'), 24, 206, this.note ? 0x2a : 0x10);
+      if (this.page !== 'items') {
+        const map = this.page === 'map', up = `UP ${pages[pages.indexOf(this.page) + 1] || pages[0]}`;
+        if (map) drawChart(g, this.chart, w, e.frame); else drawJournal(g, this.journal, this.leaf);
+        g.text(this.note || (this.many ? `< > ${map ? 'floors' : 'more'}   ${up}` : up), 24, 206, this.note ? 0x2a : 0x10);
         g.text('A save     START return', 24, 218, 0x10);
         return;
       }

@@ -128,7 +128,7 @@ map crypt "The Crypt" music=hollow dungeon goal=throne
   row hall throne
 ```
 
-On a `dungeon` map, small keys only fit that dungeon's locks, and rooms stay off the chart until the hero visits them or finds the dungeon map. `goal=` is the room the compass points to. If one dungeon spans several maps, such as floors or a cellar, give each the same name: `dungeon=crypt`. They then share keys, charts and the place the hero comes back to. On the pause screen, up or down opens the map page, and left and right change floors. Known ways out join the rooms, locked ones in gold, and a black square marks stairs or a door. Weak walls and false walls stay off it until they're opened.
+On a `dungeon` map, small keys only fit that dungeon's locks, and rooms stay off the chart until the hero visits them or finds the dungeon map. `goal=` is the room the compass points to. If one dungeon spans several maps, such as floors or a cellar, give each the same name: `dungeon=crypt`. They then share keys, charts and the place the hero comes back to. On the pause screen, up opens the map page, and left and right change floors. Known ways out join the rooms, locked ones in gold, and a black square marks stairs or a door. Weak walls and false walls stay off it until they're opened.
 
 **Beaten enemies** stay down until the hero has been through eight other rooms, falls, or loads a save. Add `remembers=20` to a map to change that, `remembers=all` to keep them down for as long as the hero lasts, or `remembers=0` to bring them back every time.
 
@@ -255,6 +255,41 @@ Skipping ahead with `time` runs `on hour`, `on night` and `on day` only if the h
 
 The Workshop has all of this to try: take the stairs on the left of the hall down to Fairlight.
 
+## The quest journal
+
+The journal is a page of the pause screen that lists what the hero has been asked to do. A game gets one by writing `quest` blocks:
+
+```
+quest lostcat "The lost cat"                       // up to 21 letters
+  note "Pip's cat ran off into Tangle Wood, west of the village."
+  note "Take the cat home to Pip." when has cat
+  note "You have {fish} of 3 fish for the cat." when has cat and fish < 3
+```
+
+The journal shows the last `note` whose condition is true, so the notes keep up with the story by themselves. A note can be about 140 letters, and `{braces}` work as they do in speech.
+
+| Command | Does |
+|---|---|
+| `quest lostcat` | Writes it in the journal. Does nothing if it's already there |
+| `quest lostcat done` | Moves it to the bottom of the journal, marked done, for good |
+
+Each shows a short notice once nobody is talking. Add `quietly` to skip that. In conditions, `quest lostcat` is true while it's unfinished, and `quest lostcat done` once it's done:
+
+```
+  npc 4 7 "Pip" sprites=folk palette=folkGreen
+    if quest lostcat done
+      say "She hasn't left my side since."
+    else if quest lostcat and has cat
+      say "You found her!"
+      take cat
+      quest lostcat done
+    else
+      say "Have you seen my cat?"
+      quest lostcat
+```
+
+The player presses Up twice on the pause screen to read it. The journal is saved with everything else. In the Workshop, Nib in the hall hands out three quests to try.
+
 ## Story commands
 
 These go under a character, an event, an item's `on use`, or a scene.
@@ -291,7 +326,7 @@ ask "Buy a tonic?"
 | `run NAME` | Runs a scene |
 | `stop` | Ends this script here |
 
-Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `coins`, `keys`, `health` and `max_health` (both in half hearts), `random 6`, the time and weather (see [above](#time-and-weather)), your own names, `and`, `or`, `not`, `== != < > <= >=`, `+ - * / %` and brackets. Division rounds down. Anything never set is 0.
+Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `coins`, `keys`, `health` and `max_health` (both in half hearts), `random 6`, the time and weather (see [above](#time-and-weather)), `quest NAME` (see [above](#the-quest-journal)), your own names, `and`, `or`, `not`, `== != < > <= >=`, `+ - * / %` and brackets. Division rounds down. Anything never set is 0.
 
 **Things and health**
 
@@ -321,6 +356,7 @@ Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `co
 | `spawn slime 5 4` | Brings an enemy into the room |
 | `light` and `darken` | Lights a dark room, or puts it out |
 | `time` and `weather` | See [Time and weather](#time-and-weather) |
+| `quest NAME` | See [The quest journal](#the-quest-journal) |
 | `signal prize` | Fires your own event in this room |
 | `warp ROOM X Y up` | Moves the hero. The script ends there |
 | `save` | Saves the game |

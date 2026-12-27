@@ -116,6 +116,7 @@ room clearing
       say "Is that a roast? For me?"
       take bait
       say "Best day ever."
+      quest hungry done
       remove grumble
     else
       say "Grumble, grumble. So hungry."

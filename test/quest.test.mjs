@@ -399,3 +399,74 @@ test('explains changing the time with no clock', () => {
   assert.throws(() => compile({ ...files, 'main.quest': files['main.quest'] + '\nscene trial\n  time 20\n' }), /This game has no clock/);
   assert.throws(() => compile({ ...workshop, 'main.quest': noClock(workshop['main.quest']) }), /no clock/);
 });
+
+// ---- the quest journal ----
+const { pagesOf, entries } = await import('../engine/journal.js');
+const QUESTS = `
+quest cat "The lost cat"
+  note "Look in the wood."
+  note "Take {coins} coins to Pip." when has bait
+quest pie "Pie"
+  note "Bake it."
+scene trial
+  quest cat
+  quest pie
+  if quest cat and not quest pie done
+    set a
+  quest pie done
+  quest pie
+  if quest pie done and not quest pie
+    set b
+`;
+const journal = (change = (s) => s) => compile({ ...workshop, 'main.quest': workshop['main.quest'] + change(QUESTS) });
+
+test('the journal lists open quests first, with the note that fits', async () => {
+  const { game, warnings } = journal(), w = new World(fakeEngine(), game, newState(game.start()));
+  assert.deepEqual(warnings, []);
+  await game.scenes.trial(w);
+  assert.deepEqual(w.state.vars, { a: 1, b: 1 });
+  assert.deepEqual(w.state.journal, { cat: 'open', pie: 'done' });
+  assert.deepEqual(entries(game, w.state), [{ title: 'The lost cat', done: false, lines: ['Look in the wood.'] }, { title: 'Pie', done: true, lines: [] }]);
+  w.state.items.bait = 1; w.state.coins = 7;
+  assert.deepEqual(entries(game, w.state)[0].lines, ['Take 7 coins to Pip.']);
+  // One notice each: starting and finishing in one go is one piece of news.
+  assert.deepEqual(w.notices.list.map((n) => [n.id, n.head]), [['cat', 'New in your journal'], ['pie', 'Quest done']]);
+});
+
+test('a save from before the journal, or with quests the script no longer has, still opens', async () => {
+  const { upgrade } = await import('../engine/state.js');
+  const { game } = journal(), { journal: _, ...old } = newState(game.start());
+  assert.deepEqual(entries(game, upgrade(old)), []);
+  assert.deepEqual(entries(game, { ...newState({}), journal: { gone: 'open' } }), []);
+});
+
+test('a full journal runs over several pages and loses nothing', () => {
+  const { game } = journal(), s = newState({});
+  for (let i = 0; i < 12; i++) { game.quests['q' + i] = { title: 'Q' + i, notes: [{ text: () => 'word '.repeat(12).trim() }] }; s.journal['q' + i] = 'open'; }
+  const pages = pagesOf(game, s);
+  assert.ok(pages.length > 1);
+  assert.equal(pages.flat().length, 12);
+});
+
+test('up goes round the pause pages, and only a game with quests has a journal', async () => {
+  const { addScreens } = await import('../engine/screens.js');
+  const tour = (g) => {
+    const e = { ...fakeEngine(), god: false }, game = addScreens(e, g, { read: () => null, write: () => true });
+    const pause = game.pauseScene(new World(e, game, newState(game.start()))), seen = [];
+    e.input = { tapped: (b) => b === 'up', pressed: () => false };
+    for (let i = 0; i < 4; i++) { seen.push(pause.page); pause.update(e); }
+    return seen.join();
+  };
+  assert.equal(tour(journal().game), 'items,map,journal,items');
+  assert.equal(tour(compile(files).game), 'items,map,items,map');
+});
+
+for (const [name, a, b, want] of [
+  ['a quest that does not exist', '  quest cat\n', '  quest catt\n', /There is no quest called "catt"\. Did you mean "cat"/],
+  ['a quest with nothing to do', '  note "Bake it."\n', '', /Say what there is to do/],
+  ['a title too long for the journal', '"Pie"', '"The longest pie in the land"', /21 letters or fewer/],
+  ['a note too long for the journal', 'Bake it.', 'Bake it. '.repeat(30), /too long for the journal/],
+]) test(`explains ${name}`, () => assert.throws(() => journal((s) => { assert.ok(s.includes(a)); return s.replace(a, b); }), want));
+test('warns about a quest nothing starts', () => {
+  assert.match(journal((s) => s + 'quest nap "Nap"\n  note "Sleep."\n').warnings.join(), /Nothing starts the quest "nap"/);
+});
