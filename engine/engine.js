@@ -40,7 +40,7 @@ export class Engine {
 
   step() {
     this.frame++;
-    this.input.typing = !!this.top?.typing;
+    this.input.typing = this.top?.typing || false;
     this.input.step();
     this.secret.watch();
     this.audio.rain(Math.max(0, ...this.scenes.map((s) => s.weatherSound?.(this) || 0)));

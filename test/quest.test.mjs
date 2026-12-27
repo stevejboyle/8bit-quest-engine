@@ -564,6 +564,18 @@ test('a code can be entered with a gamepad, and with a click', async () => {
   assert.equal(t.vars.solved, 1); // 42 is 0042
 });
 
+test('on a digits-only code, X erases and then leaves, and the hint names keys that work', async () => {
+  const t = puzzle(), hint = () => { let said; t.e.top.paint({ window() {}, rect() {}, text() {}, center(s) { said = s; } }, t.e); return said; };
+  await t.play('pin'); await t.key('4'); assert.equal(hint(), 'ESC leave   ENTER done');
+  await t.key('x'); assert.deepEqual([t.e.top.prompt, t.e.top.text], [true, '']);
+  assert.equal(hint(), 'ESC leave');
+  await t.key('x'); await t.steps(2); assert.deepEqual([t.e.top === t.w, t.vars.solved], [true, undefined]);
+  await t.play('pin'); await t.key('4', 'Escape'); await t.steps(2); assert.equal(t.e.top, t.w);
+  await t.play('inner'); await t.key('x'); assert.equal(t.e.top.text, 'X'); // still a letter where letters count
+  await t.pad('b'); assert.equal(hint(), 'B leave');
+  await t.pad('b'); await t.steps(2); assert.equal(t.e.top, t.w);
+});
+
 test('wrong and leave each have their say, and arrows then Enter press the marked key', async () => {
   const t = puzzle();
   await t.play('inner'); await t.key('n', 'o', 'Enter'); await t.steps(2); assert.equal(t.vars.wrongs, 1);
