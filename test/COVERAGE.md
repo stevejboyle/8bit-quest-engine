@@ -12,6 +12,7 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Sword bolt | Missing at full health, several at once, or there after a hurt | `sword bolt: flies at full health and hits from afar, one at a time`, `sword bolt: stays home after a hurt` |
 | Bomb | A weak wall holds, or the blast reaches too far or not far enough | `bomb: opens a weak wall, and hurts nobody who steps back`, `bomb: hurts the hero who stays` |
 | Tools | Used up twice, never, or below none | `bomb: only one burns at a time, and the last one leaves the hand empty`, `bow: each arrow costs a coin, and there are none without`, `candle: `, `bait: is used up, and hungry enemies go to it` |
+| Raft | Comes ashore inside a rock in the next room, or sails off the map (0.5.0) | `raft: sails on through the next room to the land there`, `raft: stays at the dock if there is only rock at the other end`, `raft: stays at the dock if the sea has no other end` |
 | Finishing blow | The boss dies of something else, or can't be finished | `finisher: other blows don\'t end it, and the right one does` |
 | Finishing blow | The boss never gets up again | `finisher: left alone, the boss gets up with half its health` |
 | Rooms | The hero comes in at the wrong place, or bounces between warps | `rooms: walking off the edge comes in on the other side, and back`, `rooms: a warp leads there, and the hero doesn\'t bounce back` |
@@ -37,4 +38,4 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Chance | A normal game always goes the same way | `chance: without a seed it is left to the browser` |
 | Replays | A change goes unnoticed, or is blamed on the wrong step | `replay: names the first step that goes another way, and what is different there` |
 
-Not covered by playing: rafts, ladders, mazes, time and weather, codes and terminals. The random buttons reach some of those, and `quest.test.mjs` tests parts of them directly.
+Not covered by playing: ladders, mazes, time and weather, codes and terminals. The random buttons reach some of those, and `quest.test.mjs` tests parts of them directly.

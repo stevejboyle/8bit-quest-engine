@@ -90,12 +90,18 @@ export class Player {
     return false;
   }
 
-  // Only set off if there is land, or another room, at the other end.
+  // Only set off if there is land to walk on at the other end, however many rooms away.
   canSail(tx, ty, dx, dy) {
     const w = this.world;
+    let { rx, ry } = w, room = w.room, art = w.art;
     for (let x = tx + dx, y = ty + dy; ; x += dx, y += dy) {
-      const t = w.tile(x, y);
-      if (!t) return !!w.roomAt(w.rx + dx, w.ry + dy);
+      if (!art[y]?.[x]) {
+        if (room.maze) return true; // where that comes out depends on the turns taken
+        room = w.roomAt(rx += dx, ry += dy);
+        if (!room) return false;
+        art = w.artOf(room); x -= dx * art[0].length; y -= dy * art.length;
+      }
+      const t = w.game.tiles[art[y][x]];
       if (!t.water) return !t.solid;
     }
   }

@@ -206,6 +206,26 @@ jump "The dark cave" cave 7 8 up            // a name, then ROOM X Y FACING
 
 In developer mode, the title screen has "Jump to..." and pressing Down on the pause screen opens the same list. Write jumps in story order: choosing one runs every jump above it first, so each only lists what the hero gained since the last. A test run is never saved, so real progress is safe. Press **Restart** to get back to it.
 
+### Checking that it can be finished
+
+`npm run check -- FOLDER` also works out what a player could ever get to, and tells you about rooms, prizes and endings that nobody can. It plays nothing. It starts where the hero starts and keeps adding whatever that opens up. A large game takes several seconds.
+
+```
+Out of reach: caves.quest, line 24: This lock needs the Boat Key. The only way to have the Boat Key is behind it. Out of reach because of it: the room "lake" and the ending.
+```
+
+Each line names the place to look at, what is wrong there, and what it costs. There are three kinds:
+
+| Line | What it means |
+|---|---|
+| `Out of reach` | Certain. A room or prize can't be had in any order, or the hero can get stuck for good: a drop with no way back, or a small key used on the wrong door. The check fails, with exit code 1 |
+| `Possible trap` | It may be what you meant. The only way out is to fall and wake up elsewhere, coins could run out before something the hero must buy, or a lock stops nobody |
+| `Can't tell` | It depends on a condition that is beyond this, such as sums that build on each other. Try that part yourself |
+
+It understands locks, keys, tools, coins, one-way gates, warps, bars, changes to the ground, and conditions about what the hero has, knows and has done. It counts small keys and coins, and knows that what a returning enemy drops never runs out. It takes for granted that the player wins any fight they have a weapon for, and gets through mazes and countdowns. It doesn't solve block puzzles, and lists the rooms that have one.
+
+So a clean result means it found nothing wrong, and not that the game was played through. The game itself opens and plays either way.
+
 ### What goes in a room
 
 | Line | What it is |
@@ -218,7 +238,7 @@ In developer mode, the title screen has "Jump to..." and pressing Down on the pa
 | `enemy slime 5 4` | An enemy. Beaten ones stay down for a while (see Dungeons). `carries=smallkey` makes it hold an item and drop it when beaten |
 | `lock 7 0 wide "Text"` | A locked door that takes a small key. `needs=gatekey` asks for a certain item instead |
 | `shutter 7 11 wide opens=clear` | Bars that drop behind the hero and lift on an event |
-| `crack 10 3` | A weak wall that only a bomb opens. On the edge of a room, put one in each room and opening either opens both. A `lock` works the same way |
+| `crack 10 3` | A weak wall that only a bomb opens. On the edge of a room, put one in each room and opening either opens both. A `lock` works the same way. One on only the far side of an edge stops nobody, because the hero comes in on top of it |
 | `block 5 5` | A block to push. `heavy` needs a `use=glove` item, and `after=clear` won't move until that event |
 | `switch 8 3` | Fires the `switch` event when a block rests on it |
 | `stairs 12 9 -> cellar 7 9 up` | A stairway. Unlike a warp it can be hidden: add `appears=found` |
@@ -564,7 +584,7 @@ Add `follows=NAME` and the item walks behind the hero on foot, using the sprites
 | `sword` | A stronger sword. The best one owned is used. `power=2` is two hits in one |
 | `shield` | `power=2` also stops shots marked `shield=2` |
 | `armor` | Divides damage by `power=`. `wear=PALETTE` recolors the hero |
-| `raft` | Sails from a tile marked `dock`, straight across water to the far side |
+| `raft` | Sails from a tile marked `dock`, straight across water to the far side, even several rooms away. It stays put if there is no land to walk on there |
 | `ladder` | Spans one tile of water or a gap |
 | `glove` | Pushes heavy blocks |
 | `masterkey` | Opens every plain lock |

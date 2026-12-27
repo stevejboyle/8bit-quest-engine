@@ -111,7 +111,7 @@ export function compile(files) {
   const all = (list, fn) => { let bad = false; list.forEach((x, i) => attempt(() => fn(x, i), () => { bad = true; })); if (bad) echo(); };
   const fail = (n, m) => { throw new QuestError(m, n.at); };
   const unknown = (n, m, word, options, more = '') => { const near = guess(word, options); if (!near) strange = true; fail(n, m + near + more); };
-  const warnings = [];
+  const warnings = [], source = new Map(); // which line each thing in a room came from, for reach.js
   const warn = (n, m) => warnings.push(n?.at ? `${n.at.file}, line ${n.at.line}: ${m}` : m);
   const nodes = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
   const jumpNodes = [], stray = [], lost = new Set(); // blocks that couldn't be filed, and what they may have been called
@@ -538,7 +538,7 @@ export function compile(files) {
       if (l.opt.palette) spec.pal = pal(l.opt.palette, c);
       if (l.opt.fires) spec.fires = l.opt.fires;
       if (l.when) { spec.when = l.when; spec.live = l.live; }
-      spec.node = c;
+      spec.node = c; source.set(spec, c);
       room.actors.push(spec);
     };
     const withThen = (c, type) => {
@@ -637,7 +637,7 @@ export function compile(files) {
           if (!room.maze) fail(c, '"on loop" is for a room with a maze=.');
           e.times = rest[0] ? num(rest[0], c, 'The number of loops') : 1;
         }
-        room.events.push(e);
+        source.set(e, c); room.events.push(e);
       },
     });
     for (const a of nameAll(room)) warn(a.node, a.id ? `Something else in this room has id=${a.id} too, so a save can't tell them apart. Give each its own.` : 'Something of the same kind is on this tile, so a save could mix them up. Give each an id=.');
@@ -766,5 +766,5 @@ export function compile(files) {
 
   // Enemy types are registered with the engine only once everything has checked out.
   game.install = () => { for (const [id, def] of Object.entries(game.enemies)) enemyFromScript(`enemy:${id}`, def); };
-  return { game, warnings };
+  return { game, warnings, source, blocks: { ...nodes, game: gameNode } };
 }
