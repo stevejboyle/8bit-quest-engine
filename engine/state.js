@@ -1,6 +1,7 @@
 // Everything that gets saved lives in one plain object, so saving is just JSON.
 import { chance } from './luck.js';
 
+// Raised only if an engine from before the change could no longer read the save. See docs/STABILITY.md.
 export const SAVE_VERSION = 1;
 
 // `at` is where the player is, `checkpoint` is where they come back after falling, and `entrance` is where they came into this map or dungeon.
@@ -64,7 +65,9 @@ export const browser = {
 // Where one game's progress goes. `store` can be anything that reads and writes by key.
 export class SaveSlot {
   constructor(key, store = browser) { this.key = key; this.store = store; }
-  write(state) { return this.store.write(this.key, state); }
+  // A save this engine can't read, because a newer one made it. It stays as it is, for when the engine is updated.
+  get newer() { return this.store.read(this.key)?.version > SAVE_VERSION; }
+  write(state) { return !this.newer && this.store.write(this.key, state); }
   read() {
     const s = this.store.read(this.key);
     return s && s.version === SAVE_VERSION ? upgrade(s) : null;

@@ -221,6 +221,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
 
   game.title_ = () => {
     let saved = slot.read();
+    const { newer } = slot;
     engine.replaceAll({
       secrets: true,
       enter(e) {
@@ -255,6 +256,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
         const lines = wrap(game.title, 15), fits = lines.length <= 3 && lines.every((l) => l.length <= 15), y = 64 - (lines.length - 1) * 12;
         if (fits) lines.forEach((l, i) => { big(g, l, y + i * 22 + 2, 0x0c); big(g, l, y + i * 22, 0x20); }); else g.center(game.title, 68, 0x20);
         if (game.subtitle) g.center(game.subtitle, fits ? y + lines.length * 22 + 6 : 92, 0x28);
+        if (newer) g.center('Your save needs a newer engine', 122, 0x28);
         g.sprite(game.hero.side[(e.frame >> 4) % 2], game.hero.pal, (e.frame / 2) % 300 - 24, 210);
         // Anyone who can follow the hero follows here too.
         Object.values(game.items).filter((d) => d.follows).forEach((d, i) => g.sprite(d.follows[(e.frame + i * 5 >> 3) % 2], d.pal, (e.frame / 2) % 300 - 24 - (i + 1) * 18, 210));

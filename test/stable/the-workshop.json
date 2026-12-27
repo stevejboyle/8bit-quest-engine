@@ -1,0 +1,160 @@
+{
+ "version": 1,
+ "at": {
+  "room": "boilerway",
+  "map": "foundry",
+  "rx": 0,
+  "ry": 1,
+  "x": 14,
+  "y": 10,
+  "dir": "up"
+ },
+ "checkpoint": {
+  "map": "foundry",
+  "rx": 0,
+  "ry": 0,
+  "x": 8,
+  "y": 11,
+  "dir": "up"
+ },
+ "entrance": {
+  "map": "foundry",
+  "rx": 0,
+  "ry": 0,
+  "x": 8,
+  "y": 11,
+  "dir": "up"
+ },
+ "hp": 20,
+ "maxHp": 20,
+ "coins": 140,
+ "items": {
+  "sword": 1,
+  "masterkey": 1,
+  "bombs": 1,
+  "tonic": 1,
+  "gatekey": 1,
+  "flame": 1,
+  "brightsword": 1,
+  "sunsword": 1,
+  "greatshield": 1,
+  "redtunic": 1,
+  "boomerang": 1,
+  "farboomerang": 1,
+  "bow": 1,
+  "candle": 1,
+  "everflame": 1,
+  "wand": 1,
+  "spellbook": 1,
+  "flute": 1,
+  "bait": 5,
+  "raft": 1,
+  "ladder": 1,
+  "glove": 1
+ },
+ "equipped": "bombs",
+ "flags": {
+  "got/sword": true,
+  "got/coin": true,
+  "@shop/pocketmoney/gone": true,
+  "@darkroom/clear": true,
+  "@darkroom/darkcoins/gone": true,
+  "@crossing/farfairy/gone": true,
+  "got/fairy": true,
+  "@vault/enemy_5_8/carried/gone": true,
+  "got/smallkey": true,
+  "@vault/clear": true,
+  "@clearing/mazeprize/gone": true,
+  "got/masterkey": true,
+  "@guardroom/enemy_10_8/carried/gone": true
+ },
+ "vars": {
+  "read_plaque": 1
+ },
+ "seen": {
+  "@hall": true,
+  "@drakeden": true,
+  "@ringden": true,
+  "@biterden": true,
+  "@crabden": true,
+  "@bloomden": true,
+  "@echoden": true,
+  "@hydraden": true,
+  "@wormden": true,
+  "@wetfoes": true,
+  "@knights": true,
+  "@tricksters": true,
+  "@sorcererden": true,
+  "@casters": true,
+  "@kingden": true,
+  "@grabbers": true,
+  "@crossing": true,
+  "@vault": true,
+  "@shop": true,
+  "@darkroom": true,
+  "@garden": true,
+  "@pond": true,
+  "@landing": true,
+  "@thicket": true,
+  "@twisty": true,
+  "@clearing": true,
+  "@glade": true,
+  "@slope": true,
+  "@cellar": true,
+  "@campsite": true,
+  "@drained": true,
+  "@guardroom": true,
+  "@wallwest": true,
+  "@sentry": true,
+  "@walleast": true,
+  "@green": true,
+  "@meadow": true,
+  "@stallroom": true,
+  "@office": true,
+  "@records": true,
+  "@boilerden": true,
+  "@boilerway": true
+ },
+ "frames": 30700,
+ "keyring": {
+  "workshop": 2
+ },
+ "dungeon": "",
+ "charts": {
+  "workshop": {
+   "map": true,
+   "compass": true
+  }
+ },
+ "limits": {
+  "bait": 20
+ },
+ "jinxed": false,
+ "terrain": {
+  "bloomden": {
+   "5,5": "X"
+  }
+ },
+ "skies": {
+  "foundry": "rain"
+ },
+ "journal": {
+  "hungry": "open",
+  "pool": "open",
+  "purse": "done"
+ },
+ "clues": {
+  "doorpin": true,
+  "nightvisit": true,
+  "torn": true
+ },
+ "seed": 689774910,
+ "named": true,
+ "clock": 2526.6666666657056,
+ "countdown": {
+  "left": 2999,
+  "full": 3600,
+  "label": "Time",
+  "then": "all_tools"
+ }
+}

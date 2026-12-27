@@ -1,4 +1,4 @@
-# What 0.9.0 has been tried on
+# What 1.0.0 has been tried on
 
 Checked on 2026-12-27, on a rented Linux machine with 4 cores of an Intel Xeon at 2.6 GHz, no graphics card and no speakers. Nobody has yet gone through this list on a phone, a tablet, a Mac or a Windows computer. One player with an iPhone Duo says the page looks good there, without details of what was tried.
 
@@ -64,6 +64,7 @@ This is 24 hours of play, not 24 hours on the clock, and it runs without a brows
 
 ## Found and fixed
 
+- A save from a newer engine would have been written over by a new game. Now it's left alone, and the title says why (1.0.0).
 - With more than 18 tools, those past the 18th could be picked but not seen. Now the list scrolls to the one in hand.
 - With more than 18 other belongings, the rest were never shown. Now they have pages of their own, with names, under Up on the pause screen.
 
