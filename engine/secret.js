@@ -1,4 +1,4 @@
-// God mode, for testing. The code is the cure for every stubborn cartridge:
+// Developer mode, for testing. The code is the cure for every stubborn cartridge:
 // take it out, blow on it three times, push it back in, and switch on.
 // It only listens on screens marked `secrets`, so it never gets in the way of playing.
 const CODE = ['up', 'b', 'b', 'b', 'down', 'start'];
@@ -15,11 +15,11 @@ export class Secret {
       if (this.at < CODE.length) continue;
       this.at = 0;
       e.input.now.clear(); // that last press isn't for the menu
-      e.god = !e.god;
-      e.onGod?.(e.god);
-      e.scenes.forEach((s) => s.onGod?.(e));
+      e.dev = !e.dev;
+      e.onDev?.(e.dev);
+      e.scenes.forEach((s) => s.onDev?.(e));
       e.audio.effect('blast');
-      e.push(glitch(e.god));
+      e.push(glitch(e.dev));
       return;
     }
   }
@@ -43,7 +43,7 @@ const glitch = (on) => ({
       return;
     }
     g.window(16, 88, 224, 64);
-    const lines = on ? ['You blew on the cartridge.', 'It works perfectly now.', 'Nothing can hurt you.'] : ['Dust settles on the', 'cartridge again.', 'Mind yourself out there.'];
+    const lines = on ? ['You blew on the cartridge.', 'Developer mode is on.', 'Nothing can hurt you.'] : ['Dust settles once more.', 'Developer mode is off.', 'Mind yourself out there.'];
     lines.forEach((l, i) => g.center(l, 100 + i * 14, i === 2 ? 0x28 : 0x20));
   },
 });

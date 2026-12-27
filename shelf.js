@@ -30,21 +30,22 @@ function ask(text, choices, field) {
 
 const minutes = (s) => { const m = Math.floor(s.frames / 3600); return m ? `${m} min played` : 'Just started'; };
 
-// Hands the person a file. An artifact page can only save well-known kinds, so there it goes out as a .zip, which opens the same.
-async function hand(name, bytes) {
+// Hands the person a file. An artifact page can only save well-known kinds, so a package goes out as a .zip there, which opens the same.
+async function hand(name, data) {
   if (globalThis.claude?.use) {
     const downloads = await globalThis.claude.use('downloads');
     if (!downloads) throw new Error('This page isn\'t allowed to save files here.');
-    await downloads.save({ filename: name + '.zip', data: bytes });
-    return name + '.zip';
+    if (name.endsWith('.qpkg')) name += '.zip';
+    await downloads.save({ filename: name, data });
+    return name;
   }
-  const a = el('a', '', { href: URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })), download: name });
+  const a = el('a', '', { href: URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' })), download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   return name;
 }
 
-// `page` says what is playing and does the switching: { current(), play(game), restart(), unsaved(), save(), hold(), release(), title(), running() }
+// `page` says what is playing and does the switching: { current(), play(game), restart(), unsaved(), save(), hold(), release(), title(), running(), progress() }
 export function addShelf(page) {
   // Asks outside the Games panel, closing it again afterwards if it was closed.
   async function askAlone(...what) {
@@ -55,6 +56,8 @@ export function addShelf(page) {
     if (!was) panel.close();
     return v;
   }
+
+  const tellAlone = (text) => askAlone(text, [['OK', null]]);
 
   // Lets someone say who they are, so two people never share progress. Gives false if they'd rather not.
   async function who() {
@@ -146,6 +149,19 @@ export function addShelf(page) {
     }
   }
 
+  // Progress as a file, so someone else can see how far the player is.
+  async function exportGame() {
+    if (answer) return;
+    const g = page.current(), text = g && page.progress();
+    page.hold();
+    let said;
+    if (!text) said = 'There\'s no progress to export yet. Start a game first.';
+    else try {
+      said = `Exported ${await hand(fileName(g.id).replace(/qpkg$/, 'progress.json'), text)}. It holds ${JSON.parse(text).from === 'playing' ? 'the game as it is right now' : 'your last save'}: where you are, what you carry, and what you've seen and done.`;
+    } catch (e) { said = e?.code === 'declined' ? 'Nothing was exported.' : `Couldn't export the game. ${e?.message || ''}`; }
+    if (!answer) await tellAlone(said);
+  }
+
   async function remove(g) {
     const text = g.replaces ? `Go back to the original ${g.id}${sync.on ? ', for everyone on this server' : ''}? The version you opened and any changes to it will be gone.` : `Remove ${g.id} from ${sync.on ? 'the server, for everyone' : 'this browser'}? Any script changes you haven't saved to a file will be gone.`;
     if (!await ask(`${text} Your saved progress stays.`, [[g.replaces ? 'Restore the original' : 'Remove it', true], ['Keep it', null]])) return;
@@ -190,6 +206,7 @@ export function addShelf(page) {
 
   $('shelf-open').onclick = reveal;
   $('restart').onclick = restart;
+  $('export').onclick = exportGame;
   $('shelf-close').onclick = () => panel.close();
   panel.addEventListener('close', () => { if (panel.open) return; /* already asking something else */ answer?.(null); page.release(); });
   $('pick').onclick = () => $('packs').click();
@@ -205,7 +222,7 @@ export function addShelf(page) {
   addEventListener('drop', (e) => { const chosen = [...(e.dataTransfer?.files || [])]; if (chosen.length) { e.preventDefault(); if (!answer) open(chosen); } });
 
   return {
-    settle,
+    settle, tell: tellAlone,
     // Before the first game: find the server's store and who is playing.
     async start() {
       await sync.start();

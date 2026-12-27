@@ -96,8 +96,8 @@ export const library = {
     try { await table('readwrite', (s) => s.delete(id)); } catch { /* no database */ }
     this.setEdits(id, {});
   },
-  god: () => read('quest-god') === true,
-  setGod(on) { write('quest-god', on || null); },
+  dev: () => read('quest-dev') === true,
+  setDev(on) { write('quest-dev', on || null); },
   setLast(id) { write('quest-last', id); },
 
   // Unsaved script changes, as { name: text }.
