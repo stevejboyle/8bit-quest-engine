@@ -1,0 +1,115 @@
+// A boss that changes as it is worn down, made from nothing but script. Copy `boiler` and its room to start one of your own.
+//   14 to 11 health   paces, and fans out fire
+//   10 to 7           calls two cinders, and can't be hurt until both are out
+//   6 and less        leaps about, and can only be hurt while it glows
+//   none left         drops, and only an arrow ends it. Left alone, it gets up again
+palette boiler 0F 06 27
+
+sprite boiler1 mirror
+  ............1111
+  ............1222
+  ............1122
+  ...........11222
+  .......111112222
+  .....11222222222
+  ....122222222222
+  ...1222111222222
+  ...1221331122222
+  ...1221331122222
+  ...1222111222222
+  ..12222222222222
+  .112222111111111
+  1221221212121212
+  1221221111111111
+  1221221212121212
+  .112222111111111
+  ..12222222222222
+  ...1222222222222
+  ...1122222222222
+  ....111111111111
+  ....1221....1221
+  ....1221....1221
+  ...11111...11111
+sprite boiler2 mirror
+  ............1333
+  ............1333
+  ............1122
+  ...........11222
+  .......111112222
+  .....11222222222
+  ....122222222222
+  ...1222111222222
+  ...1221331122222
+  ...1221331122222
+  ...1222111222222
+  ..12222222222222
+  .112222111111111
+  1221221333333333
+  1221221333333333
+  1221221333333333
+  .112222111111111
+  ..12222222222222
+  ...1222222222222
+  ...1122222222222
+  ....111111111111
+  ....1221....1221
+  ....1221....1221
+  ...11111...11111
+
+enemy cinder sprites=hopper1,hopper2 palette=ember health=2 behavior=hop speed=0.9 drops=heart:50
+enemy boiler sprites=boiler1,boiler2 palette=boiler health=14 touch=1 behavior=pace speed=0.5 shoots=130 shot=fireball spread=3 finisher=arrow
+  phase 10 speed=0.25 shoots=200 summons=cinder:2 guarded
+    shake 20
+    narrate "Two cinders jump out of the grate. While they burn, the boiler can't be hurt."
+  phase 6 behavior=leap exposed=130:110
+    shake 40
+    narrate "It breaks free of its pipes! Strike when it glows."
+  on beaten
+    narrate "It's down, and the chimney is open. An arrow would put it out for good."
+    equip bow
+
+map foundry "The Foundry" music=hollow
+  row boilerden
+  row boilerway
+
+room boilerden
+  art
+    XXXiXXXXXXXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXX--XXXXXXX
+  sign 2 9 "The Old Boiler. It fights in three ways, and only an arrow finishes it."
+  enemy boiler 7 3
+  chest 7 5 heart 3 id=boilerprize appears=clear
+  on enter when not boiler_done
+    music boss
+  on clear
+    set boiler_done
+    narrate "Beaten! Start a new game to fight it again."
+    music hollow
+
+room boilerway
+  art
+    XXXiXXX--XXXiXXX
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    X--------------X
+    XXXXXXXXXXXXXXXX
+  sign 5 3 "UP: the Old Boiler. You'll need the bow in this chest, and a coin for each arrow."
+  chest 10 3 bow id=boilerbow
+  stairs 7 9 -> hall 2 3 down

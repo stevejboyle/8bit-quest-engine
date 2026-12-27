@@ -14,6 +14,7 @@ import { DIRS } from './input.js';
 import { chance } from './luck.js';
 import { overlap } from './world.js';
 import { OPPOSITE } from './player.js';
+import { advance, covered, helped, paint } from './phases.js';
 import { keysHeld, addKeys, noRoomFor } from './state.js';
 
 
@@ -309,11 +310,13 @@ export function defineEnemy(name, type) {
   defineActor(name, {
     enemy: true, touch: 1, ox: 2, oy: 3, w: 12, h: 12, hp: 2, dir: 'down',
     init(w) {
+      this.skin = this.pal;
       this.start?.(w);
       if (this.limbs) growLimbs(this, w);
     },
     // Decides between bait, a meal of bombs, and the behavior.
     think(w) {
+      if (this.exposed) paint(this);
       if (this.beaten) { this.beaten = false; this.hp = Math.ceil(this.maxHp / 2); }
       if (this.eats) {
         const bomb = w.actors.find((a) => a.type === 'bomb' && !a.dead && overlap(w.box(a), w.box(this)));
@@ -347,19 +350,24 @@ export function defineEnemy(name, type) {
       }
       if (this.touch) p.hurt(this.touch, this);
     },
+    // Whether its own ways keep it safe right now.
+    shut(w, blow) { return covered(this) || this.guard?.(w, blow); },
     hit(w, blow) {
       if (this.inv) return false;
       const { kind } = blow, held = w.player.heldBy === this;
+      // Nothing it has protects it from the finishing blow once it is down.
+      if (this.beaten && kind === this.finisher) { this.takeHit(w, { ...blow, dmg: Infinity }); return; }
       if (kind === 'flute' && !this.weak?.includes('flute')) return false;
       const front = this.armor && !this.stun && blow.dir === OPPOSITE[this.dir] && kind !== 'bomb' && kind !== 'fire' && !held;
-      const shielded = this.guarded && this.crew?.some((l) => !l.dead);
-      const shut = this.guard?.(w, blow) || (this.eats && !this.stun);
+      const shielded = this.guarded && (this.crew?.some((l) => !l.dead) || helped(this, w));
+      const shut = this.shut(w, blow) || (this.eats && !this.stun);
       const wrong = this.weak && !this.weak.includes(kind);
       // A blast next to a bomb-eater only dazes it. The real harm comes from swallowing one.
       if (this.eats && !this.stun && kind === 'bomb') { this.stun = 90; w.sfx('hit'); return; }
       if (this.invincible || front || shielded || shut || wrong || this.immune?.includes(kind)) { w.sfx('clink'); return; }
       if (kind === 'boomerang' && this.maxHp > 1) { this.stun = 150; w.sfx('hit'); return; }
-      if (this.finisher && this.beaten) { if (kind !== this.finisher) return; blow = { ...blow, dmg: Infinity }; } else if (this.fatal?.includes(kind)) blow = { ...blow, dmg: Infinity };
+      if (this.beaten) return;
+      if (this.fatal?.includes(kind)) blow = { ...blow, dmg: Infinity };
       this.takeHit(w, blow);
     },
     takeHit(w, blow) {
@@ -368,12 +376,13 @@ export function defineEnemy(name, type) {
       if (w.player.heldBy !== this) this.knock = { dir: blow.dir, n: 7 };
       if (this.hp <= 0 && this.finisher && !this.beaten) {
         // Down, but not out: only the finishing weapon ends it.
+        advance(this, w);
         this.hp = 1; this.beaten = true; this.stun = 240; w.sfx('defeat'); this.onBeaten?.(w);
         return;
       }
       if (this.hp > 0) {
         w.sfx('hit'); this.onHurt?.(w);
-        if (this.splits) { w.kill(this); this.scatter(w); }
+        if (this.splits) { w.kill(this); this.scatter(w); } else advance(this, w);
         return;
       }
       w.kill(this);
@@ -382,15 +391,15 @@ export function defineEnemy(name, type) {
       this.onDefeat?.(w);
       for (const l of this.crew || []) l.dead = true;
       if (this.body) this.body.lost = (this.body.lost || 0) + 1;
-      if (this.leaves) { const a = w.spawn({ type: this.leaves, px: this.x, py: this.y, origin: this.origin }); a.inv = 20; }
-      if (this.leader) for (const a of w.actors) if (a !== this && !a.dead && a.type === this.type) { w.kill(a); w.spawn({ type: 'puff', px: a.x, py: a.y }); }
+      if (this.leaves) { const a = w.spawn({ type: this.leaves, px: this.x, py: this.y, origin: this.origin, caller: this.caller }); a.inv = 20; }
+      if (this.leader) for (const a of w.actors) if (a !== this && !a.dead && (a.type === this.type || a.caller === this)) { w.kill(a); w.spawn({ type: 'puff', px: a.x, py: a.y }); }
       if (this.carries && !w.flag(this.id + '/carried/gone')) w.spawn({ type: 'treasure', item: this.carries, px: this.x, py: this.y, id: this.id + '/carried', quiet: true });
       else w.drop(this.x, this.y, this.drops);
     },
     scatter(w) {
       const { type, count } = this.splits;
       for (let i = 0; i < count; i++) {
-        const a = w.spawn({ type, px: this.x, py: this.y, origin: this.origin });
+        const a = w.spawn({ type, px: this.x, py: this.y, origin: this.origin, caller: this.caller });
         a.inv = 20;
         w.move(a, i % 2 ? 7 : -7, 0);
       }

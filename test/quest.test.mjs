@@ -674,6 +674,27 @@ test('clue, code and countdown are still free as names of your own', () => {
   assert.ok(game.scenes.trial);
 });
 
+// ---- phases of a boss ----
+for (const [name, line, want, enemy = 'behavior=walk'] of [
+  ['a phase with no health', 'phase speed=1', /Say at how much health it starts/],
+  ['a phase above the enemy\'s health', 'phase 10 speed=1', /has 10 health, so its first phase has to start below that/],
+  ['phases out of order', 'phase 4 speed=1\n  phase 6 speed=2', /has to start below 4/],
+  ['a phase at half a point', 'phase 4.5 speed=1', /whole number of health/],
+  ['a phase with a condition', 'phase 4 speed=1 when coins > 3', /starts by health alone/],
+  ['an option a phase can\'t change', 'phase 4 health=9', /"health" isn't an option here/],
+  ['a phase in an enemy nothing can hurt', 'phase 4 speed=1', /its phases would never start/, 'behavior=trap'],
+  ['a phase in an enemy that splits', 'phase 4 speed=1', /An enemy that splits can't have phases/, 'splits=slime:2'],
+  ['a behavior a phase can\'t change to', 'phase 4 behavior=snake', /can't change to behavior "snake"/],
+  ['pictures of another size', 'phase 4 sprites=drake1', /have to stay the same size/],
+  ['a guard with no helpers', 'phase 4 guarded', /so it needs summons=/],
+  ['a guard of helpers nothing can beat', 'phase 4 guarded summons=curse', /These helpers can't be beaten/],
+  ['a crowd of helpers', 'phase 4 summons=slime:20', /1 to 8 helpers/],
+  ['a phase nothing can hurt it in', 'phase 6 weak=arrow\n  phase 4 immune=arrow', /Nothing can hurt it from here on/],
+  ['exposed= with one number', 'phase 4 exposed=90', /exposed=90:150/],
+  ['exposed= on something with times of its own', 'phase 4 behavior=spin exposed=90:90', /already has times/],
+  ['a mistake in the story of a phase', 'phase 4 speed=1\n    narate "Oh"', /Did you mean "narrate"/],
+]) test(`explains ${name}`, () => assert.throws(() => compile({ ...workshop, 'main.quest': `${workshop['main.quest']}\nenemy ogre sprites=slime1 palette=slimeGreen health=10 ${enemy}\n  ${line}\n` }), want));
+
 // ---- lists of mistakes, and engine versions ----
 const problemsIn = (scripts) => { try { compile(scripts); } catch (e) { assert.ok(e.plain, e.stack); return e; } return assert.fail('this should have had mistakes'); };
 const also = (more, scripts = files) => ({ ...scripts, 'main.quest': `${scripts['main.quest']}\n${more}\n` });

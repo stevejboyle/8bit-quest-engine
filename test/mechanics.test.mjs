@@ -120,6 +120,151 @@ mechanic('finisher: left alone, the boss gets up with half its health', at(8, 5,
   assert.deepEqual([foe.dead, foe.hp], [undefined, 1]);
 }, '', BOSS);
 
+// ---- bosses that change as they are worn down ----
+// `power` is how hard the hero hits. The boss stands still at 8 4, in front of the hero, unless a phase says otherwise.
+const TITAN = (phases, more = '') => `item club "Club" use=sword sprite=sword palette=steel power=5
+enemy imp sprites=slime1 palette=slimeGreen health=1 touch=0 behavior=walk speed=0
+enemy titan sprites=slime1 palette=night health=10 touch=0 behavior=pace speed=0 ${more}
+${phases}
+  on defeat
+    set beaten = beaten + 1`;
+const FIGHT = '  enemy titan 8 4\n  chest 2 2 vessel id=prize appears=clear\n  on clear\n    set cleared = cleared + 1';
+const fighter = (more = {}) => at(8, 5, 'up', { items: { sword: 1 }, hp: 5, ...more });
+const titan = (t) => t.actor('enemy:titan'), vars = (t) => t.w.state.vars, imps = (t) => t.w.actors.filter((a) => a.type === 'enemy:imp' && !a.dead).length;
+// Stands under the boss and swings until something is so.
+async function hack(t, done, most = 3000) {
+  for (let i = 0; !done(); i++) {
+    if (i > most) throw new Error('That never came about.');
+    const foe = titan(t), p = t.w.player;
+    if (!t.free) { await t.talk(); continue; }
+    if (foe && !foe.inv && !p.swing && !p.knock && Math.hypot(foe.x - p.x, foe.y - p.y) < 12) { t.hold('down'); await t.step(14); t.let('down'); continue; } // too close to swing
+    if (foe && !foe.inv && !p.swing && !p.knock && Math.abs(foe.y - p.y) < 22 && Math.abs(foe.x - p.x) < 8) { const d = foe.y < p.y ? 'up' : 'down'; t.hold(d); await t.step(); t.let(d); await t.tap('a', 1); continue; }
+    if (foe && !foe.inv && !p.swing) { const d = Math.abs(foe.x - p.x) >= 8 ? (foe.x < p.x ? 'left' : 'right') : foe.y < p.y ? 'up' : 'down'; t.hold(d); await t.step(); t.let(d); continue; }
+    await t.step();
+  }
+}
+const COUNTS = '  phase 7 speed=0.1\n    set seven = seven + 1\n    set order = order * 10 + 7\n  phase 4 touch=3 palette=ember\n    set four = four + 1\n    set order = order * 10 + 4';
+mechanic('phases: each starts once, at its health and not before', fighter(), FIGHT, async (t) => {
+  await hack(t, () => titan(t).hp === 8); await t.step(5);
+  assert.deepEqual([titan(t).phase, vars(t).seven], [undefined, undefined]);
+  await hack(t, () => titan(t).hp === 7); await t.step(5);
+  assert.deepEqual([titan(t).speed, titan(t).touch, vars(t).seven], [0.1, 0, 1]);
+  await hack(t, () => titan(t).hp === 5); await t.step(5);
+  assert.deepEqual([vars(t).seven, vars(t).four], [1, undefined]);
+  await hack(t, () => titan(t).hp === 4); await t.step(5);
+  assert.deepEqual([titan(t).speed, titan(t).touch, titan(t).pal, vars(t).seven, vars(t).four], [0.1, 3, 'ember', 1, 1]);
+}, '', TITAN(COUNTS));
+mechanic('phases: a blow past two of them starts both, in order', fighter({ items: { club: 1 } }), FIGHT, async (t) => {
+  await hack(t, () => titan(t).hp < 10); await t.step(5);
+  assert.deepEqual([titan(t).hp, titan(t).phase, vars(t).order], [5, 2, 76]);
+  assert.equal(imps(t), 3);
+}, '', TITAN('  phase 7 summons=imp:1\n    set order = order * 10 + 7\n  phase 6 summons=imp:2\n    set order = order * 10 + 6'));
+mechanic('phases: a blow that ends the fight starts none of those left', fighter({ items: { club: 1 } }), FIGHT, async (t) => {
+  await hack(t, () => titan(t).hp === 5); await hack(t, () => !titan(t)); await t.talk(); await t.step(5);
+  assert.deepEqual([vars(t).four, vars(t).beaten, vars(t).cleared], [undefined, 1, 1]);
+  assert.ok(t.tagged('prize'));
+}, '', TITAN(COUNTS));
+mechanic('phases: hits one on another count once each', fighter({ items: { sword: 1, boomerang: 1 }, equipped: 'boomerang' }), FIGHT, async (t) => {
+  t.hold('up'); await t.step(1); t.let('up');
+  await t.tap('b', 1); await t.tap('a', 1);
+  for (let i = 0; i < 40; i++) await t.tap('a', 1);
+  const lost = 10 - titan(t).hp;
+  assert.ok(lost >= 1 && lost <= 3, `it lost ${lost}`);
+  await hack(t, () => titan(t).hp <= 7); await t.step(20);
+  assert.equal(vars(t).seven, 1);
+}, '', TITAN(COUNTS));
+mechanic('phases: helpers keep it safe until the last one falls, and all must fall for the room to be clear', fighter(), FIGHT, async (t) => {
+  await hack(t, () => imps(t) === 2); await t.step(20);
+  const was = titan(t).hp;
+  for (const f of t.w.actors.filter((a) => a.type === 'enemy:imp')) assert.ok(!t.w.tile(f.x / 16, f.y / 16).solid && Math.hypot(f.x - t.w.player.x, f.y - t.w.player.y) > 40);
+  for (let i = 0; i < 4; i++) await t.tap('a', 20);
+  assert.equal(titan(t).hp, was);
+  const me = pilot(t);
+  for (let i = 0; imps(t) && i < 3000; i++) {
+    const f = t.w.actors.find((a) => a.type === 'enemy:imp' && !a.dead), dx = f.x - t.w.player.x, dy = f.y - t.w.player.y;
+    const across = Math.abs(dx) > Math.abs(dy), off = across ? dy : dx;
+    me.only((Math.abs(off) > 4) !== across ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down')); await t.step();
+    if (Math.abs(off) <= 4 && Math.hypot(dx, dy) < 22) { me.only(null); await t.tap('a'); }
+  }
+  me.only(null);
+  assert.equal(imps(t), 0);
+  assert.equal(titan(t).hp, was);
+  await hack(t, () => titan(t).hp < was);
+}, '', TITAN('  phase 8 summons=imp:2 guarded'));
+mechanic('phases: beating it with helpers left doesn\'t clear the room', fighter({ items: { club: 1 } }), FIGHT, async (t) => {
+  await hack(t, () => !titan(t)); await t.step(10);
+  assert.deepEqual([imps(t), vars(t).cleared, vars(t).beaten], [1, undefined, 1]);
+}, '', TITAN('  phase 5 summons=imp:1'));
+mechanic('phases: a leader takes its helpers down with it', fighter({ items: { club: 1 } }), FIGHT, async (t) => {
+  await hack(t, () => !titan(t)); await t.talk(); await t.step(10);
+  assert.deepEqual([imps(t), vars(t).cleared, vars(t).beaten], [0, 1, 1]);
+}, '', TITAN('  phase 5 summons=imp:1', 'leader'));
+mechanic('phases: only hurt while exposed, starting safe', fighter(), FIGHT, async (t) => {
+  await hack(t, () => titan(t).hp === 8);
+  const foe = titan(t), hits = []; let hp = 8;
+  for (let i = 0; i < 400 && foe.hp > 3; i++) {
+    await t.tap('a', 1);
+    if (foe.hp < hp) { hits.push((foe.t - foe.shutAt) % 100); hp = foe.hp; }
+  }
+  assert.ok(hits.length >= 3 && hits.every((n) => n >= 58), hits.join());
+}, '', TITAN('  phase 8 exposed=40:60'));
+mechanic('phases: can change how it moves, and it comes down off a wall to do it', fighter({ items: { bow: 1 }, equipped: 'bow', coins: 99 }), '  put 7 3 3 2 "X"\n  enemy titan 8 4', async (t) => {
+  await t.tap('b'); await t.until(() => titan(t).phase, 200); await t.step(2);
+  const foe = titan(t), b = t.w.box(foe);
+  for (const [x, y] of [[b.x, b.y], [b.x + b.w - 1, b.y + b.h - 1]]) assert.ok(!t.w.tile(Math.floor(x / 16), Math.floor(y / 16)).solid);
+  const from = [foe.x, foe.y]; await t.step(300);
+  assert.notDeepEqual([foe.x, foe.y], from, 'it can walk away');
+}, '', TITAN('  phase 9 behavior=walk speed=1').replace('behavior=pace', 'behavior=fly'));
+mechanic('phases: falling starts the fight over, with its scripts', fighter({ hp: 1, wakes: 6 }), FIGHT, async (t) => {
+  await hack(t, () => titan(t)?.phase === 1);
+  assert.equal(imps(t), 1);
+  await t.until(() => t.w.state.hp <= 0, 3000);
+  for (let i = 0; i < 200 && !(t.w.state.hp > 0 && t.free); i++) await t.tap('a', 10);
+  assert.deepEqual([titan(t).hp, titan(t).phase, titan(t).touch, imps(t)], [10, undefined, 0, 0]);
+  await hack(t, () => titan(t).phase === 1); await t.step(5);
+  assert.equal(vars(t).started, 2);
+}, '', TITAN('  phase 8 summons=imp:1 touch=2 behavior=walk speed=1\n    set started = started + 1'));
+mechanic('phases: leaving halfway starts the fight over, and the prize comes only once', fighter({ items: { club: 1 } }), FIGHT, async (t) => {
+  const go = async (d, room) => { t.hold(d); await t.until(() => t.w.room.id === room, 600); await t.until(() => t.free); t.let(d); };
+  await hack(t, () => titan(t).phase === 1); await t.step(5);
+  t.hold('down'); await t.step(20); t.let('down');
+  await go('right', 'nook'); await go('left', 'cell');
+  assert.deepEqual([titan(t).hp, titan(t).phase, imps(t)], [10, undefined, 0]);
+  await hack(t, () => !titan(t)); await t.talk(); await t.step(5);
+  assert.deepEqual([vars(t).cleared, vars(t).beaten, !!t.tagged('prize')], [1, 1, true]);
+  await go('right', 'nook'); await go('left', 'cell');
+  assert.deepEqual([vars(t).cleared, titan(t), !!t.tagged('prize')], [1, undefined, true]);
+}, '', TITAN('  phase 5 speed=0.1'));
+mechanic('phases: with a finisher, being dropped starts all that are left, and rising goes back to none', fighter({ items: { club: 1, bow: 1 }, equipped: 'bow', coins: 9 }), FIGHT, async (t) => {
+  await hack(t, () => titan(t).beaten); await t.step(5);
+  assert.deepEqual([vars(t).order, titan(t).phase], [742, 3]);
+  await t.until(() => !titan(t).beaten, 400);
+  assert.deepEqual([titan(t).hp, titan(t).phase], [5, 3]);
+  await hack(t, () => titan(t).beaten); await t.step(5);
+  assert.equal(vars(t).order, 742);
+  t.hold('down'); await t.step(20); t.let('down'); t.hold('up'); await t.step(1); t.let('up'); await t.tap('b', 30); await t.talk(); await t.step(5);
+  assert.deepEqual([titan(t), vars(t).beaten, vars(t).cleared], [undefined, 1, 1]);
+}, '', TITAN(`${COUNTS}\n  phase 2 weak=sword exposed=60:60\n    set order = order * 10 + 2`, 'finisher=arrow'));
+
+// The Workshop's own example, from the first blow to the prize. The hero keeps away while it can't be hurt.
+for (const seed of [1, 3, 5]) playTest(`phases: the Old Boiler in the Workshop can be beaten, with seed ${seed}`, { files, seed, start: { room: 'boilerden', x: 7, y: 8, dir: 'up', hp: 20, maxHp: 20, items: { sword: 1, bow: 1 }, equipped: 'bow', coins: 30 } }, async (t) => {
+  const me = pilot(t), seen = new Set();
+  for (let i = 0; !t.w.flag('@boilerden/clear'); i++) {
+    assert.ok(i < 9000 && t.w.room.id === 'boilerden', 'it was never beaten');
+    if (!t.free) { await t.talk(); continue; }
+    const foe = t.actor('enemy:boiler'), p = t.w.player, dx = foe.x + 8 - p.x, dy = foe.y + 4 - p.y, cinder = t.actor('enemy:cinder');
+    const towards = (x, y) => (Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down'));
+    seen.add(foe.beaten ? 'down' : foe.phase || 0);
+    if (foe.beaten) {
+      if (Math.abs(dx) > 9 && Math.abs(dy) > 7) { me.only(dx < 0 ? 'left' : 'right'); await t.step(); } else { me.only(towards(dx, dy)); await t.step(2); me.only(null); await t.tap('b', 10); }
+    } else if (cinder && me.near(26)?.a.type === 'enemy:cinder' && await me.swat(26)) { /* one less */ } else if (foe.shut(t.w) || foe.z > 6 || foe.inv || (cinder && Math.hypot(dx, dy) < 60)) await me.flee(foe.x + 16, foe.y + 12, 2);
+    else if (cinder) { me.only(towards(cinder.x - p.x, cinder.y - p.y)); await t.step(); } else if (!await me.swat(30)) { me.only(towards(dx, dy)); await t.step(); }
+  }
+  me.only(null); await t.talk();
+  assert.deepEqual([...seen], [0, 1, 2, 'down']);
+  assert.deepEqual([!!t.tagged('boilerprize'), t.w.state.vars.boiler_done], [true, 1]);
+});
+
 // ---- from room to room ----
 mechanic('rooms: walking off the edge comes in on the other side, and back', at(14, 5, 'right'), '  enemy dummy 2 2', async (t) => {
   t.hold('right'); await t.until(() => t.w.room.id === 'nook'); await t.until(() => t.free); t.let('right');

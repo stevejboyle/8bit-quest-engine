@@ -19,12 +19,15 @@ import { wrap, fold } from '../engine/ui.js';
 
 const COLS = 16, ROWS = 12;
 const KINDS = ['palette', 'sprite', 'tile', 'item', 'enemy', 'shot', 'song', 'sound', 'map', 'layout', 'room', 'scene', 'quest', 'clue', 'terminal'];
-const SCRIPTED = ['npc', 'sign', 'chest', 'treasure', 'on', 'begin']; // lines that can have story commands under them
+const SCRIPTED = ['npc', 'sign', 'chest', 'treasure', 'on', 'begin', 'phase']; // lines that can have story commands under them
 const CHANNELS = ['lead', 'harmony', 'bass', 'drums'];
 // How each kind of item works. Those in `tools` go on the B button. The rest work by being owned or picked up.
 const ITEM_USES = ['coins', 'key', 'heart', 'heal', 'freeze', 'map', 'compass', 'sword', 'shield', 'armor', 'raft', 'ladder', 'glove', 'masterkey', ...Object.keys(tools), 'keepsake'];
 const COUNTED = ['bomb', 'bait'];
 const BLOWS = ['sword', 'beam', 'arrow', 'boomerang', 'fire', 'magic', 'bomb', 'flute'];
+// Behaviors that nothing can beat, and those that choose for themselves when they can be hurt.
+const UNBEATABLE = Object.keys(behaviors).filter((b) => behaviors[b].invincible);
+const OWN_TIMES = ['burrow', 'surface', 'teleport', 'lurk', 'spin', 'turret'];
 const LIMB_STYLES = ['fixed', 'ring', 'neck'];
 // Art and sounds that the engine itself asks for by name.
 const NEEDS = {
@@ -361,9 +364,73 @@ export function compile(files) {
   }
   const blows = (text, n) => text.split(',').map((b) => { if (!BLOWS.includes(b)) fail(n, `"${b}" isn't a way to hit something. You can use: ${BLOWS.join(', ')}.${guess(b, BLOWS)}`); return b; });
   const foe = (id, n) => { ctx.need('enemy', id, n); return `enemy:${id}`; };
+  // The options that a phase can change too.
+  function fighting(o, n, to) {
+    for (const k of ['speed', 'spread', 'blinks']) if (o[k]) to[k] = num(o[k], n, k);
+    if (o.shoots) to.shoots = Math.max(61, num(o.shoots, n, 'shoots'));
+    if (o.shot) { ctx.need('shot', o.shot, n); to.shot = o.shot; }
+    if (o.armor) { if (o.armor !== 'front') fail(n, 'armor= can only be front.'); to.armor = true; }
+    for (const k of ['weak', 'immune', 'fatal']) if (o[k]) to[k] = blows(o[k], n);
+    if (o.exposed) {
+      const [open, shut, more] = o.exposed.split(':');
+      if (!shut || more) fail(n, 'Write it as: exposed=90:150, for 90 steps when it can be hurt and then 150 when it can\'t.');
+      to.exposed = { open: num(open, n, 'exposed'), shut: num(shut, n, 'exposed') };
+      if (to.exposed.open < 30 || to.exposed.shut < 1) fail(n, 'Give the hero at least 30 steps to hurt it: exposed=90:150');
+    }
+  }
+  // Whether the way it fights fits together. `d` is the enemy as it is from this line on.
+  function suits(d, n) {
+    if (d.armor && !d.faces) fail(n, 'An enemy with armor needs Down, Up and Side sprites, so players can see which way it faces.');
+    if (d.exposed && (OWN_TIMES.includes(d.behavior) || (d.behavior === 'pace' && d.blinks))) fail(n, `An enemy with ${d.behavior === 'pace' ? 'blinks=' : `behavior=${d.behavior}`} already has times when it can't be hurt, so it can't have exposed= too.`);
+  }
+  // `phase 8 speed=1 shoots=80` in an enemy, with story commands underneath if there are any. Gives how it fights from then on.
+  function phase(c, def, was) {
+    const l = line(c, { opts: ['behavior', 'sprites', 'palette', 'touch', 'speed', 'shoots', 'shot', 'spread', 'blinks', 'armor', 'weak', 'immune', 'fatal', 'exposed', 'summons'], flags: ['guarded'] }), o = l.opt;
+    if (l.words.length !== 1) fail(c, 'Say at how much health it starts: phase 8 speed=1');
+    if (l.when) fail(c, 'A phase starts by health alone. Put an if in the lines under it instead.');
+    const at = num(l.words[0], c, 'The health a phase starts at'), top = def.phases?.at(-1).at ?? def.hp;
+    if (at % 1 || at < 1) fail(c, 'A phase starts at a whole number of health, 1 or more.');
+    if (at >= top) fail(c, def.phases ? `Put the phases in order: this one has to start below ${top}, where the one before it does.` : `This enemy has ${top} health, so its first phase has to start below that.`);
+    if (def.invincible || UNBEATABLE.includes(def.behavior)) fail(c, 'This enemy can\'t be hurt, so its phases would never start.');
+    if (def.splits) fail(c, 'An enemy that splits can\'t have phases. Give them to what it splits into.');
+    const set = {}, p = { at, set };
+    for (const k of ['weak', 'immune', 'fatal', 'armor', 'exposed']) if (o[k] === (k === 'weak' ? 'any' : 'none')) { set[k] = null; delete o[k]; }
+    fighting(o, c, set);
+    if (o.touch) set.touch = num(o.touch, c, 'touch');
+    if (o.palette) set.pal = set.skin = pal(o.palette, c);
+    if (o.sprites) {
+      set.faces = !o.sprites.includes(',') && !nodes.sprite.has(o.sprites);
+      set.sprites = set.faces ? folk(o.sprites, c) : o.sprites.split(',').map((x) => spr(x, c));
+      const size = (s) => `${game.sprites[s][0].length} by ${game.sprites[s].length}`;
+      const odd = set.sprites.find((s) => size(s) !== size(def.sprites[0]));
+      if (odd) fail(c, `"${odd}" is ${size(odd)}, and this enemy is ${size(def.sprites[0])}. Its pictures have to stay the same size.`);
+    }
+    if (o.behavior) {
+      const able = Object.keys(behaviors).filter((b) => !UNBEATABLE.includes(b) && !['snake', 'surface'].includes(b));
+      if (!able.includes(o.behavior)) unknown(c, `A phase can't change to behavior "${o.behavior}".`, o.behavior, able, ` You can use: ${able.join(', ')}.`);
+      if (def.behavior === 'snake') fail(c, 'A snake can\'t change its behavior.');
+      p.behavior = o.behavior;
+    }
+    if (o.summons) {
+      const [what, many = '2'] = o.summons.split(':');
+      p.summons = { type: foe(what, c), count: num(many, c, 'The number of helpers') };
+      if (!p.summons.count || p.summons.count % 1 || p.summons.count > 8) fail(c, 'It can call 1 to 8 helpers: summons=NAME:2');
+    }
+    if (o.guarded) {
+      if (!p.summons && !def.limbs) fail(c, '"guarded" means safe while its helpers live, so it needs summons=.');
+      if (p.summons && new RegExp(`\\binvincible\\b|\\bbehavior=(${UNBEATABLE.join('|')})\\b`).test(nodes.enemy.get(o.summons.split(':')[0])?.text)) fail(c, 'These helpers can\'t be beaten, so an enemy they guard never could be either.');
+      set.guarded = true;
+    }
+    const now = { ...was, ...set, behavior: p.behavior || was.behavior };
+    suits(now, c);
+    if (!now.eats && !(now.weak || BLOWS.filter((b) => b !== 'flute')).some((b) => b !== 'boomerang' && !now.immune?.includes(b))) fail(c, 'Nothing can hurt it from here on. Look at weak= and immune=, here and above. To drop one, write weak=any or immune=none.');
+    if (c.children.length) p.script = compileBlock(c.children, ctx);
+    (def.phases ||= []).push(p);
+    return now;
+  }
   define('enemy', (id, n) => {
     const l = line(n, {
-      opts: ['sprites', 'palette', 'palette2', 'health', 'touch', 'behavior', 'speed', 'shoots', 'shot', 'spread', 'summons', 'drops', 'armor', 'weak', 'immune', 'fatal', 'finisher', 'splits', 'leaves', 'limbs', 'jinx', 'swallows', 'eats', 'blinks'],
+      opts: ['sprites', 'palette', 'palette2', 'health', 'touch', 'behavior', 'speed', 'shoots', 'shot', 'spread', 'summons', 'drops', 'armor', 'weak', 'immune', 'fatal', 'finisher', 'splits', 'leaves', 'limbs', 'jinx', 'swallows', 'eats', 'blinks', 'exposed'],
       flags: ['grabs', 'hungry', 'invincible', 'guarded', 'unseen', 'leader', 'swallows'], skip: 2,
     });
     const o = l.opt;
@@ -381,15 +448,10 @@ export function compile(files) {
     // Bigger pictures get a bigger body, unless the behavior sets its own.
     const pic = game.sprites[def.sprites[0]], wide = pic[0].length, tall = pic.length;
     if ((wide > 16 || tall > 16) && !behaviors[behavior].w) Object.assign(def, { w: wide - 6, h: tall - 6, ox: 3, oy: 4 });
-    if (o.speed) def.speed = num(o.speed, n, 'speed');
-    if (o.shoots) def.shoots = Math.max(61, num(o.shoots, n, 'shoots'));
-    if (o.shot) { ctx.need('shot', o.shot, n); def.shot = o.shot; }
-    if (o.spread) def.spread = num(o.spread, n, 'spread');
+    fighting(o, n, def);
     if (o.palette2) def.angryPal = pal(o.palette2, n);
     if (o.summons) def.summons = foe(o.summons, n);
     if (o.leaves) def.leaves = foe(o.leaves, n);
-    if (o.armor) { if (o.armor !== 'front') fail(n, 'armor= can only be front.'); if (!faces) fail(n, 'An enemy with armor needs Down, Up and Side sprites, so players can see which way it faces.'); def.armor = true; }
-    for (const k of ['weak', 'immune', 'fatal']) if (o[k]) def[k] = blows(o[k], n);
     if (o.finisher) [def.finisher] = blows(o.finisher, n);
     if (o.splits) {
       const [what, c = '2'] = o.splits.split(':');
@@ -407,9 +469,12 @@ export function compile(files) {
     if (o.jinx) def.jinx = ['forever', 'cure'].includes(o.jinx) ? o.jinx : num(o.jinx, n, 'jinx');
     if (o.swallows) { if (o.swallows !== true) ctx.need('item', o.swallows, n); def.swallows = o.swallows; }
     if (o.eats) def.eats = num(o.eats, n, 'eats');
-    if (o.blinks) def.blinks = num(o.blinks, n, 'blinks');
+    suits(def, n);
+    let now = def; // how it fights in the latest phase
     for (const k of ['grabs', 'hungry', 'invincible', 'unseen', 'leader']) if (o[k]) def[k] = true;
-    children(n, { on: (c) => {
+    children(n, { phase: (c) => {
+      now = phase(c, def, now);
+    }, on: (c) => {
       const when = c.tokens[1]?.word;
       if (when !== 'defeat' && when !== 'beaten') fail(c, 'An enemy only has: on defeat, and on beaten if it has a finisher=');
       if (when === 'beaten' && !def.finisher) fail(c, '"on beaten" is for an enemy that gets back up, so it needs finisher=.');

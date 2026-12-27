@@ -318,6 +318,7 @@ export const behaviors = {
 // Called by the script loader for each `enemy` block.
 export function enemyFromScript(name, def) {
   const { behavior, ...rest } = def;
+  if (def.phases) rest.phases = def.phases.map((p) => ({ ...p, moves: behaviors[p.behavior] }));
   defineEnemy(name, { speed: 0.6, ...behaviors[behavior], ...rest });
 }
 

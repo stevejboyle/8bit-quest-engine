@@ -85,6 +85,19 @@ pair('bars that wait for an enemy nothing can beat', {
   broken: [{ hall: '', den: '  shutter 15 5 opens=clear\n  enemy brute 8 3', cave: END }, 'enemy brute sprites=slime1 palette=slimeGreen weak=arrow'],
   fixed: [{ hall: `${GIVER('sword')}\n  treasure 5 3 bow\n  treasure 9 3 coin 10`, den: '  shutter 15 5 opens=clear\n  enemy brute 8 3', cave: END }, 'enemy brute sprites=slime1 palette=slimeGreen weak=arrow'],
 });
+const PHASES = (first, second = '') => `enemy boss sprites=slime1 palette=slimeGreen health=20
+  phase 12 ${first}
+  phase 6 ${second || 'speed=1'}`;
+const BARRED = { hall: `${GIVER('sword')}\n  enemy boss 9 3\n  shutter 15 5 opens=clear\n  chest 5 3 gem appears=clear`, cave: '' };
+pair('a phase that nothing can hurt it in', {
+  says: [/nothing that can beat this enemy once it's down to 12 health: only arrow hurts it/, /the Gem/], line: /enemy boss 9 3/,
+  broken: [BARRED, PHASES('weak=arrow')], fixed: [{ ...BARRED, hall: `${BARRED.hall}\n  chest 7 3 bow\n  chest 9 9 coin 99` }, PHASES('weak=arrow')],
+});
+pair('a phase with helpers that nothing can beat', {
+  says: [/nothing that can beat the tough that comes with this enemy: only fire hurts it/, /the Gem/], line: /enemy boss 9 3/,
+  broken: [BARRED, `${PHASES('summons=tough guarded')}\nenemy tough sprites=slime1 palette=slimeGreen weak=fire`],
+  fixed: [BARRED, `${PHASES('summons=tough guarded')}\nenemy tough sprites=slime1 palette=slimeGreen weak=sword`],
+});
 pair('a condition that can never be met', {
   says: [/needs "count gem >= 3"/, /the ending/], line: /if count gem >= 3/,
   broken: [{ hall: `  chest 3 3 gem\n  chest 5 3 gem\n  npc 7 3 "Elder" sprites=elder palette=elder\n    if count gem >= 3\n      finish "The end"\n    "Not yet."` }],
@@ -136,6 +149,11 @@ const passes = (name, ...what) => test(`reach: passes ${name}`, () => assert.equ
 passes('a dungeon that can be done in more than one order', {
   west: GIVER('smallkey'), hall: `${GIVER('smallkey')}\n  treasure 9 9 smallkey\n  lock 0 5\n  lock 15 5`, east: `${GIVER('torch')}\n  lock 15 5 needs=torch`, throne: END,
 }, '');
+passes('a phase that gives the very thing needed for the next one', { hall: `${GIVER('sword')}\n${GIVER('coin 99').replace('3 3', '5 3')}\n  enemy boss 9 3\n  shutter 15 5 opens=clear`, cave: END }, `${PHASES('speed=1', 'weak=arrow')}`.replace('speed=1', 'speed=1\n    give bow'));
+test('reach: a phase so short that a strong blow could carry past it is no certain mistake', () => {
+  const found = check(game({ hall: `${GIVER('sword')}\n  enemy boss 9 3\n  shutter 15 5 opens=clear`, cave: END }, 'enemy boss sprites=slime1 palette=slimeGreen health=9\n  phase 3 weak=arrow\n  phase 2 weak=any'));
+  assert.deepEqual(found.map((f) => f.level), ['unsure'], show(found));
+});
 passes('a gift that is only given once, by its own condition', { hall: `  lock 15 5 needs=torch\n  sale 9 3 torch 20 once\n  npc 3 3 "Aunt" sprites=elder palette=elder\n    if not gifted\n      set gifted\n      give coin 20`, cave: END });
 for (const name of ['game', 'workshop']) test(`reach: finds nothing wrong in ${name}`, async () => assert.equal(show(check(await gameFiles(name))), ''));
 

@@ -61,6 +61,7 @@ function layOut({ game, source, blocks }) {
   m.scene = (id) => under(blocks.scene.get(id));
   m.onUse = Object.fromEntries([...blocks.item].map(([id, n]) => [id, n.children.find((c) => c.tokens[0]?.word === 'on')]).filter(([, n]) => n));
   m.onEnd = Object.fromEntries([...blocks.enemy].map(([id, n]) => [id, n.children.filter((c) => c.tokens[0]?.word === 'on')]));
+  m.phases = Object.fromEntries([...blocks.enemy].map(([id, n]) => [id, n.children.filter((c) => c.tokens[0]?.word === 'phase')]));
   m.begin = blocks.game.children.find((c) => c.tokens[0]?.word === 'begin');
   const start = game.start();
   m.start = node(start); m.landings.add(m.start);
@@ -346,16 +347,29 @@ class Look {
     return this.ways = w;
   }
   foe(id) { const d = this.m.game.enemies[id]; return !d.invincible && !behaviors[d.behavior].invincible; }
-  // Whether the hero has anything that could beat this enemy and all that comes out of it.
-  beats(id, seen = new Set()) {
-    if (this.mode === 'all' || seen.has(id)) return true;
+  // How a fight with this enemy could go: how many phases start, whether it can be brought down and beaten, and whether all
+  // that comes out of it can be beaten too. `stuck` is the enemy as it is when nothing the hero has can hurt it any more.
+  fight(id, seen = new Set()) {
+    const def = this.m.game.enemies[id], phases = def.phases || [];
+    if (this.mode === 'all' || seen.has(id)) return { started: phases.length, down: true, won: true, all: true };
     seen.add(id);
-    const d = this.m.game.enemies[id], ways = this.blows(), type = (x) => x.replace('enemy:', '');
-    if (d.eats && !ways.has('bomb')) return false;
-    if (d.finisher && !ways.has(d.finisher)) return false;
-    const hits = [...ways].filter((w) => (!d.weak || d.weak.includes(w)) && !d.immune?.includes(w) && (w !== 'flute' || d.weak) && (w !== 'boomerang' || d.hp <= 1));
-    if (!hits.length && !d.eats) return false;
-    return [d.splits?.type, d.leaves, d.guarded && d.limbs.type].filter(Boolean).every((x) => !this.foe(type(x)) || this.beats(type(x), seen));
+    const ways = this.blows(), type = (x) => x.replace('enemy:', ''), ok = (x) => !this.foe(type(x)) || this.fight(type(x), seen).all;
+    // Blows go up to the strongest thing in the game. In doubt, one may carry past a phase that nothing could hurt it in.
+    const most = this.mode === 'may' ? Math.max(4, ...Object.values(this.m.game.items).map((d) => d.power)) : 0;
+    const helpers = [], bad = (list) => { const x = list.filter(Boolean).find((y) => !ok(y)); return x && { ...(this.fight(type(x)).stuck || this.m.game.enemies[type(x)]), helper: type(x) }; };
+    let d = def, started = 0, down = false, won = false, stuck = null, from = def.hp;
+    for (;;) {
+      const next = phases[started], hits = [...ways].filter((w) => (!d.weak || d.weak.includes(w)) && !d.immune?.includes(w) && (w !== 'flute' || d.weak) && (w !== 'boomerang' || def.hp <= 1));
+      const safe = d.guarded && bad([...helpers, def.limbs?.type]);
+      if (!safe && (d.eats ? ways.has('bomb') : hits.length)) { from = next?.at ?? 0; if (hits.some((w) => d.fatal?.includes(w))) won = true; } else if (!started || from + 1 - (next?.at ?? 0) > most) { stuck = safe || { ...d, at: started && phases[started - 1].at }; break; }
+      if (!next) { down = true; break; }
+      if (next.summons) helpers.push(next.summons.type);
+      d = { ...d, ...next.set }; started++;
+    }
+    if (down) { won ||= !def.finisher || ways.has(def.finisher); if (!won) stuck = d; }
+    if (won && def.splits && !ok(def.splits.type)) won = false;
+    const after = won && bad([def.leaves, ...(def.leader ? [] : helpers)]);
+    return { started, down, won, stuck: stuck || after || null, all: won && !after };
   }
   happen() {
     const { m } = this, { game } = m;
@@ -365,11 +379,12 @@ class Look {
       let may = false, must = true;
       const meets = (type, here, always, t) => {
         const e = type.replace('enemy:', '');
-        const won = this.beats(e);
-        if (here && won) this.beaten(e, r, nodes, t);
+        const f = this.fight(e);
+        if (here) this.fought(e, f, r, nodes);
+        if (here && f.won) this.beaten(e, r, nodes, t);
         if (!this.foe(e)) return;
-        if (here && won) may = true;
-        if (always && !won) must = false;
+        if (here && f.all) may = true;
+        if (always && !f.all) must = false;
       };
       for (const t of m.actors[r]) {
         const { a } = t;
@@ -401,9 +416,19 @@ class Look {
       for (const s of this.queued) this.script(m.scene(s), { r, hosts: nodes, once: false, src: `count ${s}` });
     }
   }
+  // What happens during the fight, however it ends.
+  fought(e, { started, down }, r, nodes) {
+    const env = { r, hosts: nodes, once: false }, d = this.m.game.enemies[e];
+    this.m.phases[e].slice(0, started).forEach((n, i) => {
+      this.script(n.children, { ...env, src: `phase ${i} ${this.m.rooms[r]} ${e}`, n });
+      const h = d.phases[i].summons?.type.replace('enemy:', '');
+      if (h && this.fight(h).won) this.beaten2(h, e, r, nodes);
+    });
+    if (down) for (const n of this.m.onEnd[e]) if (n.tokens[1].word === 'beaten') this.script(n.children, { ...env, src: `phase down ${this.m.rooms[r]} ${e}`, n });
+  }
   beaten(e, r, nodes, t) {
     const d = this.m.game.enemies[e];
-    for (const n of this.m.onEnd[e]) this.script(n.children, { r, hosts: nodes, once: false, src: `beat ${this.m.rooms[r]} ${e}`, n });
+    for (const n of this.m.onEnd[e]) if (n.tokens[1].word === 'defeat') this.script(n.children, { r, hosts: nodes, once: false, src: `beat ${this.m.rooms[r]} ${e}`, n });
     if (t?.a.carries) { const env = { r, hosts: nodes, once: true, src: t.key, n: t.n }; this.give(t.a.carries, undefined, env); this.note(`prize:${t.key}`, env); }
     // Enemies come back, so what they drop never runs out. Tools only drop once the hero has had one.
     for (const i in d.drops) if (d.drops[i] && (!this.m.game.items[i].equip || this.total(`item:${i}`))) this.give(i, ALL, { r, hosts: nodes, once: true, src: `drop ${this.m.rooms[r]} ${e}`, n: t?.n });
@@ -665,6 +690,7 @@ export function reach(made) {
     }
     // The first condition on the way into a line of a script that isn't met.
     function gate(s) { const g = s.path.find(({ t, want }) => look.truth(t, s.r)[want ? 0 : 1] < look.need); return g && { kind: 'when', tree: g.t, want: g.want, n: g.n, r: s.r, script: true }; }
+    const foe = (s) => ({ kind: 'foe', ...s, stuck: look.fight(foeId(s)).stuck });
     // What stands between the hero and one way of getting something. Undefined if nothing leads there at all.
     function stopOf(s, key) {
       const t = things.get(key?.split(' ')[0]);
@@ -673,12 +699,13 @@ export function reach(made) {
       if (first.get(h)) return first.get(h);
       if (t?.a.type === 'sale' && look.doors.get(t.key)?.short) return { kind: 'price', t };
       if (t && !look.here(t)) return { kind: 'thing', t };
-      if (t?.a.type.startsWith('enemy:')) return { kind: 'foe', t };
+      if (t?.a.type.startsWith('enemy:')) return foe({ t });
       // Whatever is still standing when the room should be clear.
-      if (key?.startsWith('clear ')) { const foe = m.actors[s.r].find((x) => (x.a.type.startsWith('enemy:') || x.a.wakes) && look.foe((x.a.wakes || x.a.type).slice(6)) && !look.beats((x.a.wakes || x.a.type).slice(6))); return foe ? { kind: 'foe', t: foe } : gate(s) || { kind: 'line', n: m.blocks.room.get(rooms[s.r]), r: s.r }; }
+      if (key?.startsWith('clear ')) { const one = m.actors[s.r].find((x) => (x.a.type.startsWith('enemy:') || x.a.wakes) && look.foe((x.a.wakes || x.a.type).slice(6)) && !look.fight((x.a.wakes || x.a.type).slice(6)).all); return one ? foe({ t: one }) : gate(s) || { kind: 'line', n: m.blocks.room.get(rooms[s.r]), r: s.r }; }
       // A dropped tool is never the hero's first, so it's no way to come by one.
-      if (key?.startsWith('drop ')) { const e = key.split(' ')[2]; return look.beats(e) ? undefined : { kind: 'foe', n: s.at, r: s.r, e }; }
-      if (key?.startsWith('beat ')) return { kind: 'foe', n: s.at, r: s.r, e: key.split(' ')[2] };
+      if (key?.startsWith('drop ')) { const e = key.split(' ')[2]; return look.fight(e).won ? undefined : foe({ n: s.at, r: s.r, e }); }
+      if (key?.startsWith('beat ')) return foe({ n: s.at, r: s.r, e: key.split(' ')[2] });
+      if (key?.startsWith('phase ')) return foe({ n: s.at, r: s.r, e: key.split(' ')[3] });
       const ev = !t && m.events[s.r].find((x) => key?.startsWith(x.key));
       if (ev && ev.e.on === 'flute' && !look.own('flute').length) return { kind: 'tune', n: ev.n, r: s.r };
       if (ev && !REPEATS.includes(ev.e.on) && !look.facts.has(`${rooms[s.r]}/${ev.e.on}`)) return { kind: 'event', event: `${rooms[s.r]}/${ev.e.on}`, n: ev.n, r: s.r };
@@ -692,7 +719,7 @@ export function reach(made) {
       if (s.kind === 'tune') return items('flute');
       if (s.kind === 'price') return items('coins');
       if (s.kind === 'event') return [`event:${s.event}`];
-      if (s.kind === 'foe') { const { weak, finisher, eats } = foeOf(s); return items(...(finisher ? [finisher] : eats ? ['bomb'] : weak || ['sword', 'arrow', 'bomb', 'magic', 'fire']).flatMap((w) => ({ arrow: ['bow'], magic: ['wand'], fire: ['candle', 'wand'], beam: ['sword'] }[w] || [w]))); }
+      if (s.kind === 'foe') { const { weak, finisher, eats, at } = foeOf(s); return items(...(finisher && !at ? [finisher] : eats ? ['bomb'] : weak || ['sword', 'arrow', 'bomb', 'magic', 'fire']).flatMap((w) => ({ arrow: ['bow'], magic: ['wand'], fire: ['candle', 'wand'], beam: ['sword'] }[w] || [w]))); }
       if (s.kind === 'when') return leaves(s.tree).filter(([op]) => op !== 'built' && op !== 'random' && op !== 'left').map(([op, a, b]) => (op === 'var' ? `var:${a}` : op === 'quest' ? `quest:${a} ${b}` : op === 'clue' ? `clue:${a}` : `item:${a}`));
       if (s.kind !== 'thing') return [];
       const { a, r, key } = s.t, room = rooms[r];
@@ -729,7 +756,7 @@ export function reach(made) {
     return { first, stopOf, chase, label };
   }
 
-  const foeOf = (s) => game.enemies[s.e || (s.t.a.wakes || s.t.a.type).slice(6)];
+  const foeId = (s) => s.e || (s.t.a.wakes || s.t.a.type).slice(6), foeOf = (s) => s.stuck || game.enemies[foeId(s)];
   const where = (s) => { const t = s.t; return t ? `${rooms[t.r]} ${t.a.x} ${t.a.y}` : s.x !== undefined ? `${rooms[s.r]} ${s.x} ${s.y}` : `${s.n.at.file} line ${s.n.at.line}`; };
   const lineOf = (s) => s.t?.n || s.n || m.blocks.room.get(rooms[s.r]);
   const said = (fact) => {
@@ -745,7 +772,7 @@ export function reach(made) {
     if (s.kind === 'tune') return `This waits for a tune, and the hero has nothing to play${facts.length ? ` (${any})` : ''}.`;
     if (s.kind === 'price') return `This costs ${s.t.a.price}, and there ${s.coins === 1 ? 'is' : 'are'} only ${many(s.coins, 'coin')} to be had.`;
     if (s.kind === 'event') return `This waits for "${s.event.split('/')[1]}", which never happens here.`;
-    if (s.kind === 'foe') { const { weak, finisher, eats } = foeOf(s), only = finisher ? [finisher] : eats ? ['bomb'] : weak; return `The hero has nothing that can beat this enemy${only ? `: only ${only.join(' or ')} ${finisher ? 'finishes' : 'hurts'} it` : ''}.`; }
+    if (s.kind === 'foe') { const { weak, finisher, eats, at, helper } = foeOf(s), only = at ? weak : finisher ? [finisher] : eats ? ['bomb'] : weak; return `The hero has nothing that can beat ${helper ? `the ${helper} that comes with this enemy` : 'this enemy'}${at ? ` once it's down to ${at} health` : ''}${only ? `: only ${only.join(' or ')} ${finisher && !at ? 'finishes' : 'hurts'} it` : ''}.`; }
     if (s.kind === 'line') return 'The hero never gets this far in the script.';
     if (s.kind === 'when') return `This needs "${s.n.text.replace(/^(else )?if |^.*? when /, '')}"${s.want === false ? ' to be false' : ''}, and that can't be.`;
     const { a } = s.t;
