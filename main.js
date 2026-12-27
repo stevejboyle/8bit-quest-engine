@@ -1,7 +1,6 @@
 // Starts the game, and runs the page around the screen: sound, full screen, touch pad and script editor.
 import { Engine } from './engine/engine.js';
 import { addScreens } from './engine/screens.js';
-import { SaveSlot } from './engine/state.js';
 import { gather, compile } from './quest/compile.js';
 import { ENTRY } from './quest/pack.js';
 import { library, loadBuiltIn } from './library.js';
@@ -35,7 +34,7 @@ async function boot(keep) {
   engine.onGod = (on) => { god = on; library.setGod(on); };
   if (input) { engine.input = input; input.releaseAll(); input.onFirst = () => engine.audio.unlock(); } else engine.input.attach(window);
   engine.audio.setMuted(!!muted);
-  game = addScreens(engine, g, new SaveSlot(library.saveKey(current.id)));
+  game = addScreens(engine, g, library.slot(current.id));
   game.world = () => engine.scenes.find((s) => s.player);
   if (state) {
     try { game.play(structuredClone(state)); } catch { game.play({ ...structuredClone(state), at: g.start(), checkpoint: g.start() }); }
@@ -169,7 +168,7 @@ async function rescue(e) {
   say(why, true);
 }
 
-addShelf({
+const shelf = addShelf({
   current: () => current,
   async play(next) {
     // The address may name another game, so drop that before a refresh brings it back.
@@ -184,12 +183,16 @@ addShelf({
     return w.busy ? 'busy' : 'yes';
   },
   save() { const w = game.world(); w.markSpot(); return game.save(w); },
+  // The progress of the hero in play, or null on the title screen and in test runs.
+  running() { const s = game?.world?.()?.state; return s && !s.test ? s : null; },
+  title() { if (game && !game.world()) game.title_(); },
   hold() { if (held) return; held = true; engine?.stop(); engine?.input.releaseAll(); engine?.audio.suspend(true); },
   release() { if (!held) return; held = false; engine?.audio.suspend(false); if (game) engine?.start(); },
 });
 
-loadBuiltIn().then(async (last) => {
+shelf.start().then(loadBuiltIn).then(async (last) => {
   const games = await library.list();
   if (!games.length) throw new Error('There are no games here. Open a .qpkg file from the Games button.');
   await play(games.find((g) => g.id === last) || games[0]);
+  await shelf.settle();
 }).catch(showProblem);

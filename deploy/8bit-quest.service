@@ -6,11 +6,13 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/8bit-quest-engine
 Environment=HOST=0.0.0.0 PORT=8080
+# Opened games and progress go in /var/lib/8bit-quest.
+StateDirectory=8bit-quest
 ExecStart=/usr/bin/env node scripts/serve.mjs
 Restart=on-failure
 RestartSec=2
 
-# A throwaway user that can read the files but change nothing.
+# A throwaway user that can change nothing but the folder above.
 DynamicUser=yes
 ProtectSystem=strict
 ProtectHome=yes
