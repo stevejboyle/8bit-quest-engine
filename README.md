@@ -7,6 +7,8 @@ It comes with two sample games:
 - **Lantern Hollow**, a short demo in `game/`.
 - **The Workshop**, a test area with one of everything, in `workshop/`.
 
+To play finished games made with it, visit the [arcade](https://stevejboyle.github.io/8bit-quest-games/). Their scripts are in [8bit-quest-games](https://github.com/stevejboyle/8bit-quest-games).
+
 The **Games** button on the page switches between games and opens others. **Restart** goes back to the title screen of the one you're playing, where you can continue from your last save or begin a new game.
 
 ## Play
