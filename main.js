@@ -239,6 +239,10 @@ const shelf = addShelf({
     await play(next);
     canvas.focus();
   },
+  async restart() {
+    try { await boot(false); } catch (e) { await rescue(e); }
+    canvas.focus();
+  },
   // 'yes' if progress would be lost by leaving now, or 'busy' if it also can't be saved right now.
   unsaved() {
     const w = game?.world?.();

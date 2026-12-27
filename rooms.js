@@ -384,7 +384,7 @@ export function addRooms(page) {
     if (!spot) { page.say('There is nowhere to stand in this room yet.', true); return; }
     try {
       await page.visit(id, spot);
-      page.say('Trying it out. This is a test run, so nothing is saved. To go back to your own game, refresh the page and choose Continue.');
+      page.say('Trying it out. This is a test run, so nothing is saved. To go back to your own game, press Restart and choose Continue.');
     } catch (e) { page.say(e.message, true); }
   };
 

@@ -96,7 +96,7 @@ Press **Edit**, then **Rooms**. It opens on the room the hero is in. Everything 
 
 The dim strips round the edge are the rooms next door, to help you line up the ways through. Blue boxes are warps, pink ones are `on step` events, and anything faint is only there some of the time.
 
-**Try this room** puts the hero in the room as a test run, which is never saved. Refresh the page and choose Continue to get back to your own game.
+**Try this room** puts the hero in the room as a test run, which is never saved. Press **Restart** and choose Continue to get back to your own game.
 
 A change that would stop the game from loading, such as a wall where a stairway arrives, is turned down with the reason. In a room made with `like=`, painting adds `put` lines. Painting a layout changes every room that copies it.
 
@@ -173,7 +173,7 @@ jump "The dark cave" cave 7 8 up            // a name, then ROOM X Y FACING
   set met_elder
 ```
 
-In God Mode, the title screen has "Jump to..." and pressing Down on the pause screen opens the same list. Write jumps in story order: choosing one runs every jump above it first, so each only lists what the hero gained since the last. A test run is never saved, so real progress is safe. Refresh the page to get back to it.
+In God Mode, the title screen has "Jump to..." and pressing Down on the pause screen opens the same list. Write jumps in story order: choosing one runs every jump above it first, so each only lists what the hero gained since the last. A test run is never saved, so real progress is safe. Press **Restart** to get back to it.
 
 ### What goes in a room
 

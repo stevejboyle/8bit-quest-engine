@@ -7,7 +7,7 @@ It comes with two sample games:
 - **Lantern Hollow**, a short demo in `game/`.
 - **The Workshop**, a test area with one of everything, in `workshop/`.
 
-The **Games** button on the page switches between games and opens others.
+The **Games** button on the page switches between games and opens others. **Restart** goes back to the title screen of the one you're playing, where you can continue from your last save or begin a new game.
 
 ## Play
 
@@ -78,7 +78,7 @@ For testing. If a cartridge won't behave, take it out, blow on it, and put it ba
 
 On a keyboard that's Up, X, X, X, Down, Enter. It works on a gamepad and the touch buttons too. Enemies still hit you and knock you back, but you lose no hearts and can't die. GOD MODE stays at the top of every screen while it's on. It's part of the engine, so it works in any game, including ones opened from a `.qpkg`. It stays on for every game in that browser, even after a refresh, until you enter the code again.
 
-In a game that lists places to jump to, such as Lantern Hollow, God Mode also adds **Jump to...** to the title screen, and pressing Down on the pause screen opens the same list. You arrive with what the hero would have by then. A test run is never saved, so your real progress is untouched. Refresh the page and choose Continue to go back to it.
+In a game that lists places to jump to, such as Lantern Hollow, God Mode also adds **Jump to...** to the title screen, and pressing Down on the pause screen opens the same list. You arrive with what the hero would have by then. A test run is never saved, so your real progress is untouched. Press **Restart** and choose Continue to go back to it.
 
 ## Make your own
 
