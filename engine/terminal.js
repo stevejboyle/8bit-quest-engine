@@ -5,7 +5,7 @@ import { Prompt } from './prompt.js';
 import { timeText, timeColor } from './countdown.js';
 
 export const LINE_WIDTH = 29, HEADING_WIDTH = 22;
-const TOP = 40, LINE = 10, SHOWN = 17;   // the strip above is left for the GOD MODE sign
+const TOP = 40, LINE = 10, SHOWN = 17;   // the strip above is left for the DEV MODE sign
 
 export class Terminal extends Prompt {
   constructor(world, def, choosing) {

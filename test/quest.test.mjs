@@ -172,17 +172,17 @@ test('knows when the hero can\'t carry more', () => {
   assert.equal(noRoomFor(s, items.bait), '');
 });
 
-test('blowing on the cartridge switches god mode on and off, but only on screens that listen', async () => {
+test('blowing on the cartridge switches developer mode on and off, but only on screens that listen', async () => {
   const { Secret } = await import('../engine/secret.js');
-  const screen = { secrets: true }, e = { god: false, scenes: [screen], get top() { return this.scenes.at(-1); }, input: { now: new Set() }, audio: { puff() {}, effect() {} }, push(s) { this.shown = s; } };
+  const screen = { secrets: true }, e = { dev: false, scenes: [screen], get top() { return this.scenes.at(-1); }, input: { now: new Set() }, audio: { puff() {}, effect() {} }, push(s) { this.shown = s; } };
   const secret = new Secret(e), enter = (...keys) => keys.forEach((k) => { e.input.now = new Set([k]); secret.watch(); });
-  enter('up', 'b', 'b', 'down', 'start'); assert.equal(e.god, false);
-  enter('up', 'up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.god, true);
+  enter('up', 'b', 'b', 'down', 'start'); assert.equal(e.dev, false);
+  enter('up', 'up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.dev, true);
   assert.equal(e.input.now.size, 0);
   screen.secrets = false;
-  enter('up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.god, true);
+  enter('up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.dev, true);
   screen.secrets = true;
-  enter('up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.god, false);
+  enter('up', 'b', 'b', 'b', 'down', 'start'); assert.equal(e.dev, false);
 });
 
 // ---- companions, snow, jumps and other extras, tried out on the Workshop ----
@@ -211,7 +211,7 @@ const withExtras = (change = (s) => s) => {
   return compile({ ...workshop, 'main.quest': change(main + '\n' + pup + EXTRAS) });
 };
 const swapExtra = (a, b) => (s) => { assert.ok(s.includes(a), `extras have: ${a}`); return s.replace(a, b); };
-const fakeEngine = () => ({ god: true, audio: { play() {}, effect() {} }, input: {}, scenes: [], push(s) { this.scenes.push(s); }, replaceAll(s) { this.scenes = [s]; } });
+const fakeEngine = () => ({ dev: true, audio: { play() {}, effect() {} }, input: {}, scenes: [], push(s) { this.scenes.push(s); }, replaceAll(s) { this.scenes = [s]; } });
 
 test('companions, snow, autosave and kinder falls compile', () => {
   const { game, warnings } = withExtras();
@@ -452,7 +452,7 @@ test('a full journal runs over several pages and loses nothing', () => {
 test('up goes round the pause pages, and only a game with quests or clues has pages for them', async () => {
   const { addScreens } = await import('../engine/screens.js');
   const tour = (g) => {
-    const e = { ...fakeEngine(), god: false }, game = addScreens(e, g, { read: () => null, write: () => true });
+    const e = { ...fakeEngine(), dev: false }, game = addScreens(e, g, { read: () => null, write: () => true });
     const pause = game.pauseScene(new World(e, game, newState(game.start()))), seen = [];
     e.input = { tapped: (b) => b === 'up', pressed: () => false };
     for (let i = 0; i < 5; i++) { seen.push(pause.page); pause.update(e); }
@@ -745,4 +745,21 @@ test('a game with no engine line gets a hint about newer engines only for words 
   assert.match(problemsIn(also('scene trial\n  levitate hero')).message, hint);
   assert.doesNotMatch(problemsIn(also('scene trial\n  narate "Hi"')).message, hint);
   assert.doesNotMatch(problemsIn(needing(VERSION, 'hologram ghost')).message, hint);
+});
+
+test('an exported game sums up the progress, holds the whole save, and names only what the player has met', async () => {
+  const { progressFile } = await import('../engine/export.js');
+  const { game } = journal(), state = { ...newState(game.start()), items: { sword: 1 }, seen: { [`${game.start().map}/0,0`]: true }, frames: 7300 };
+  state.journal.cat = 'open';
+  const out = JSON.parse(progressFile(game, state, { from: 'playing' }));
+  assert.deepEqual(out.state, state);
+  assert.equal(out.engine, VERSION);
+  assert.equal(out.summary.minutes, 2);
+  assert.deepEqual(out.summary.journal, [`${game.quests.cat.title}: open`]);
+  assert.deepEqual(out.summary.items, [game.items.sword.label]);
+  const here = game.maps[state.at.map];
+  assert.deepEqual(Object.keys(out.summary.roomsSeen), [here.label]);
+  assert.match(out.summary.roomsSeen[here.label], /^1 of \d+$/);
+  // A save can name things a changed script no longer has.
+  assert.doesNotThrow(() => progressFile(game, { ...state, at: { ...state.at, map: 'gone' }, items: { gone: 1 }, clues: { gone: true } }, { from: 'last save' }));
 });

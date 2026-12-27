@@ -51,14 +51,14 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     return w;
   };
 
-  // For testing in god mode: a list of places to jump to, each with what the hero would have by then.
+  // For testing in developer mode: a list of places to jump to, each with what the hero would have by then.
   game.jumpTo = async (i) => {
     const state = { ...newState(game.start()), test: true };
     for (const j of game.jumps.slice(0, i + 1)) { state.at = j.at(); await j.script(new World(engine, game, state)); }
     Object.assign(state, { hp: state.maxHp, frames: 1, seen: {}, at: game.jumps[i].at(), checkpoint: game.jumps[i].at(), entrance: game.jumps[i].at() });
     begin(state);
   };
-  const canJump = () => engine.god && game.jumps.length > 0;
+  const canJump = () => engine.dev && game.jumps.length > 0;
   const jumpMenu = () => engine.push(new Menu(game.jumps.map((j) => j.label), { title: 'Jump to (not saved)', x: 12, y: 28, rows: 12, rowHeight: 14 }, (i) => {
     if (i >= 0) engine.transition(() => game.jumpTo(i));
   }));
@@ -223,7 +223,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
         };
         this.menu();
       },
-      onGod(e) { if (e.scenes.includes(this.open)) { e.remove(this.open); this.menu(); } },
+      onDev(e) { if (e.scenes.includes(this.open)) { e.remove(this.open); this.menu(); } },
       draw(g, e) {
         nightSky(g, e.frame);
         if (game.snow) snowfall(g, e.frame, W, H);

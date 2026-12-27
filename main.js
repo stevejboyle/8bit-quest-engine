@@ -7,12 +7,13 @@ import { library, loadBuiltIn } from './library.js';
 import { addShelf } from './shelf.js';
 import { addRooms } from './rooms.js';
 import { newState } from './engine/state.js';
+import { progressFile } from './engine/export.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen'), problem = $('problem');
 
 // `current` is the game from the library that is playing, `edits` the script changes made to it here.
-let engine, game, current, files = {}, edits = {}, held = false, god = library.god();
+let engine, game, current, files = {}, edits = {}, held = false, dev = library.dev();
 
 function showProblem(e) {
   problem.textContent = e ? e.message : '';
@@ -34,9 +35,9 @@ async function boot(keep, begin) {
   engine?.stop(); engine?.audio.stop(); engine?.audio.ctx?.close();
   g.install();
   engine = new Engine(canvas, { sprites: g.sprites, palettes: g.palettes, songs: g.songs, sfx: g.sfx });
-  // God mode is for testing. It stays on for every game in this browser until the code is entered again.
-  engine.god = god;
-  engine.onGod = (on) => { god = on; library.setGod(on); };
+  // Developer mode is for testing. It stays on for every game in this browser until the code is entered again.
+  engine.dev = dev;
+  engine.onDev = (on) => { dev = on; library.setDev(on); showTools(); };
   if (input) { engine.input = input; input.releaseAll(); input.onFirst = () => engine.audio.unlock(); } else engine.input.attach(window);
   engine.audio.setMuted(!!muted);
   game = addScreens(engine, g, library.slot(current.id));
@@ -183,6 +184,12 @@ function goTo(file, line) {
   text.setSelectionRange(from, from + (lines[line - 1] || '').length);
   text.scrollTop = Math.max(0, (line - 5) * parseFloat(getComputedStyle(text).lineHeight));
 }
+// The editor and the export are only there in developer mode.
+function showTools() {
+  $('edit').hidden = $('export').hidden = !dev;
+  if (!dev) showEditor(false);
+}
+showTools();
 $('edit').onclick = () => showEditor($('editor').hidden);
 pick.onchange = () => openFile(pick.value);
 text.oninput = () => { rooms.reset(true); edits[open] = text.value; $('undo').disabled = false; keepDrafts(); };
@@ -230,6 +237,8 @@ async function rescue(e) {
   // Even a game that can't start can be mended in the editor.
   if (!files[ENTRY] && current.files) files = { ...current.files };
   if (!files[ENTRY]) return;
+  // The editor stays out of sight unless developer mode is on. If nothing could start, the reason is on the screen already.
+  if (!dev) { if (why !== e.message) await shelf.tell(`${why}\n\nTo mend it, turn on developer mode and press Edit.`); return; }
   if (e.at?.file in files) open = e.at.file;
   view = 'script';
   document.title = document.querySelector('h1').textContent = current.id;
@@ -258,6 +267,12 @@ const shelf = addShelf({
   save() { const w = game.world(); w.markSpot(); return game.save(w); },
   // The progress of the hero in play, or null on the title screen and in test runs.
   running() { const s = game?.world?.()?.state; return s && !s.test ? s : null; },
+  // Where the player is, as the text of a file: the hero in play, or the last save on the title screen and in test runs.
+  progress() {
+    const w = game?.world?.(), live = w && !w.state.test;
+    const state = live ? { ...w.state, at: w.spot } : library.slot(current.id).read();
+    return state && progressFile(game, state, { from: live ? 'playing' : 'last save', changed: Object.keys(edits) });
+  },
   title() { if (game && !game.world()) game.title_(); },
   hold() { if (held) return; held = true; engine?.stop(); engine?.input.releaseAll(); engine?.audio.suspend(true); },
   release() { if (!held) return; held = false; engine?.audio.suspend(false); if (game) engine?.start(); },

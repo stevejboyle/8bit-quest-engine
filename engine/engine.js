@@ -17,8 +17,8 @@ export class Engine {
     this.frame = 0;
     this.fadeLevel = 0;
     this.fading = null;
-    this.god = false;      // for testing: hits still land, but take no hearts
-    this.onGod = null;
+    this.dev = false;      // developer mode, for testing: hits still land, but take no hearts
+    this.onDev = null;
     this.secret = new Secret(this);
   }
 
@@ -66,7 +66,7 @@ export class Engine {
     for (let i = Math.max(0, from); i < this.scenes.length; i++) this.scenes[i].draw(this.gfx, this);
     this.gfx.fade(this.fadeLevel);
     // Drawn last and on every screen, so nobody forgets it's on. In play it stands where HEALTH would.
-    if (this.god) { this.gfx.rect(182, 6, 68, 12, 0x0f); this.gfx.text('GOD MODE', 184, 8, 0x28); }
+    if (this.dev) { this.gfx.rect(182, 6, 68, 12, 0x0f); this.gfx.text('DEV MODE', 184, 8, 0x28); }
   }
 
   start() {

@@ -193,7 +193,8 @@ export class World {
   }
 
   // Where a saved game picks up again.
-  markSpot() { const p = this.player; this.state.at = { map: this.mapId, rx: this.rx, ry: this.ry, x: p.x / TILE, y: p.y / TILE, dir: p.dir }; }
+  get spot() { const p = this.player; return { map: this.mapId, rx: this.rx, ry: this.ry, x: p.x / TILE, y: p.y / TILE, dir: p.dir }; }
+  markSpot() { this.state.at = this.spot; }
 
   // Enemies that must fall before the room counts as clear.
   foes() { return this.actors.filter((a) => a.enemy && !a.dead && !a.invincible); }
@@ -424,8 +425,8 @@ export class World {
   }
 
   heal(n) { return heal(this.state, n); }
-  // Takes half hearts, unless god mode is on. `least` is where it stops.
-  lose(n, least = 0) { if (!this.engine.god) this.state.hp = Math.max(least, this.state.hp - n); }
+  // Takes half hearts, unless developer mode is on. `least` is where it stops.
+  lose(n, least = 0) { if (!this.engine.dev) this.state.hp = Math.max(least, this.state.hp - n); }
 
   // ---- each step ----
   warpUnderPlayer() {

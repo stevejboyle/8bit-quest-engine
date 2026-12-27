@@ -2,9 +2,9 @@
 
 A game is a set of `.quest` text files. Each game has its own folder, or is packed into one `.qpkg` file. The engine starts at its `main.quest` and reads whatever that includes. Order doesn't matter, and you can split things over as many files as you like: one per chapter works well.
 
-**Trying changes.** On the game page press **Edit**. **Rooms** lets you [draw rooms with the mouse](#drawing-rooms-with-the-mouse), and **Script** shows the text itself. Change something and press **Run** (Ctrl or Cmd + Enter in the script). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser. Fix the first problem on a list first: now and then a later one is only a result of it.
+**Trying changes.** On the game page, turn on developer mode (see Testing below) and press **Edit**. **Rooms** lets you [draw rooms with the mouse](#drawing-rooms-with-the-mouse), and **Script** shows the text itself. Change something and press **Run** (Ctrl or Cmd + Enter in the script). You stay where you are. Those edits live only in your browser, so use **Copy** to paste keepers into the real file, or save the whole game with **Games**, then **Save as .qpkg**. Or edit the files directly and refresh. `npm run check` checks every file without a browser. Fix the first problem on a list first: now and then a later one is only a result of it.
 
-**Testing.** God mode keeps you alive while you try things. Pause, then blow on the cartridge: Up, B, B, B, Down, Start. The same code switches it off. It can also take you straight to any part of a game that lists places to go: see [Jumping about while testing](#jumping-about-while-testing).
+**Testing.** Developer mode keeps you alive while you try things. Pause, then blow on the cartridge: Up, B, B, B, Down, Start. The same code switches it off. The **Edit** and **Export game** buttons are there only while it's on. It can also take you straight to any part of a game that lists places to go: see [Jumping about while testing](#jumping-about-while-testing).
 
 **Sharing a game.** Saving it from the page, or running `npm run pack -- FOLDER`, puts all of a game's scripts in one `.qpkg` file. It's an ordinary zip, and it holds everything the game includes, `art.quest` and all.
 
@@ -96,7 +96,7 @@ Engines from before 0.2 don't know this line either, and call it a mistake.
 
 ## Drawing rooms with the mouse
 
-Press **Edit**, then **Rooms**. It opens on the room the hero is in. Everything you do there is written into the script straight away, one line at a time, so you can switch between the two as you like. Comments and the rest of the file stay as they were.
+In developer mode, press **Edit**, then **Rooms**. It opens on the room the hero is in. Everything you do there is written into the script straight away, one line at a time, so you can switch between the two as you like. Comments and the rest of the file stay as they were.
 
 | To | Do this |
 |---|---|
@@ -187,7 +187,7 @@ jump "The dark cave" cave 7 8 up            // a name, then ROOM X Y FACING
   set met_elder
 ```
 
-In God Mode, the title screen has "Jump to..." and pressing Down on the pause screen opens the same list. Write jumps in story order: choosing one runs every jump above it first, so each only lists what the hero gained since the last. A test run is never saved, so real progress is safe. Press **Restart** to get back to it.
+In developer mode, the title screen has "Jump to..." and pressing Down on the pause screen opens the same list. Write jumps in story order: choosing one runs every jump above it first, so each only lists what the hero gained since the last. A test run is never saved, so real progress is safe. Press **Restart** to get back to it.
 
 ### What goes in a room
 

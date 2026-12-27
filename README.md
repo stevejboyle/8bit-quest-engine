@@ -64,25 +64,29 @@ Run this way, the server keeps opened games and everyone's progress:
 - **If the server goes away** during a game, play on. Progress waits in the browser and is sent when the server is back.
 - **From before.** Games already opened in a browser move to the server by themselves. Progress already in a browser moves once you say whose it is.
 
-Script changes made on the page, and God Mode, still belong to each browser. To share changes, save the game as a `.qpkg` and open that.
+Script changes made on the page, and developer mode, still belong to each browser. To share changes, save the game as a `.qpkg` and open that.
 
 It's all plain files in `/var/lib/8bit-quest`: packages in `games/`, and a folder of saves for each player in `saves/`. Copy that folder to back it up. To remove a player, delete their folder.
 
 `npm start` by itself keeps nothing on the server. `DATA=some/folder npm start` does. A single built file always keeps everything in the browser.
 
-## God mode
+## Developer mode
 
 For testing. If a cartridge won't behave, take it out, blow on it, and put it back. On the title screen or the pause screen, press:
 
 **Up, B, B, B, Down, Start**
 
-On a keyboard that's Up, X, X, X, Down, Enter. It works on a gamepad and the touch buttons too. Enemies still hit you and knock you back, but you lose no hearts and can't die. GOD MODE stays at the top of every screen while it's on. It's part of the engine, so it works in any game, including ones opened from a `.qpkg`. It stays on for every game in that browser, even after a refresh, until you enter the code again.
+On a keyboard that's Up, X, X, X, Down, Enter. It works on a gamepad and the touch buttons too. Enemies still hit you and knock you back, but you lose no hearts and can't die. DEV MODE stays at the top of every screen while it's on, and the page gains two buttons: **Edit**, for the [room and script editor](#make-your-own), and **Export game**. It's part of the engine, so it works in any game, including ones opened from a `.qpkg`. It stays on for every game in that browser, even after a refresh, until you enter the code again.
 
-In a game that lists places to jump to, such as Lantern Hollow, God Mode also adds **Jump to...** to the title screen, and pressing Down on the pause screen opens the same list. You arrive with what the hero would have by then. A test run is never saved, so your real progress is untouched. Press **Restart** and choose Continue to go back to it.
+In a game that lists places to jump to, such as Lantern Hollow, developer mode also adds **Jump to...** to the title screen, and pressing Down on the pause screen opens the same list. You arrive with what the hero would have by then. A test run is never saved, so your real progress is untouched. Press **Restart** and choose Continue to go back to it.
+
+### Exporting your progress
+
+**Export game** saves how far you are as a `.progress.json` file, so someone else can see where you are and what you've missed. It takes the game as it is that moment, saved or not. On the title screen, or in a test run, it takes your last save instead. It starts with a short summary: the place, time played, hearts, belongings, journal, evidence and how many rooms of each map you've seen. Below that, `state` is the whole save. It holds no player name, and your progress stays as it was. The page can't read these files back in.
 
 ## Make your own
 
-Read [docs/SCRIPTING.md](docs/SCRIPTING.md), then change something in `game/village.quest`. The **Edit** button on the page runs changes on the spot, and lets you paint rooms and place enemies with the mouse.
+Read [docs/SCRIPTING.md](docs/SCRIPTING.md), then change something in `game/village.quest`. In [developer mode](#developer-mode), the **Edit** button on the page runs changes on the spot, and lets you paint rooms and place enemies with the mouse.
 
 To start a new game, make a folder next to `game/` with its own `main.quest`, and play it at http://localhost:8080/?game=FOLDER. It can include any file from `game/`, such as the art and the arsenal. The guide has a tiny complete game to begin from.
 

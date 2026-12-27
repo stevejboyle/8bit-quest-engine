@@ -31,7 +31,7 @@ scene flame_returns
     say "Elder Moss" "And {coins} coins in your pocket, too. Not a bad day's work."
   finish "The flame is home, and the lantern shines over the Hollow once more." "Thanks for playing!"
 
-// Places to jump to while testing, from the title or pause screen in God Mode.
+// Places to jump to while testing, from the title or pause screen in developer mode.
 jump "The village" village 7 6 down
   give sword quietly
   set met_elder

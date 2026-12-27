@@ -89,7 +89,7 @@ export function addRooms(page) {
   function standIn(map, picture) {
     if (!stage) {
       const quiet = { play() {}, effect() {}, stop() {} };
-      stage = new World({ gfx, audio: quiet, input: {}, frame: 0, scenes: [], push() {}, god: false }, game, newState(game.start()));
+      stage = new World({ gfx, audio: quiet, input: {}, frame: 0, scenes: [], push() {}, dev: false }, game, newState(game.start()));
     }
     return Object.assign(stage, { map: map || { recolor: {} }, art: picture, actors: [], born: [], roomKey: 'plan' });
   }
