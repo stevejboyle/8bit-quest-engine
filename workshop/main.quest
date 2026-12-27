@@ -39,6 +39,16 @@ scene all_tools
   give redtunic quietly
   sound fanfare
 
+// Three small jobs, to show the journal. Nib hands them out in the hall. Press START, then UP twice, to read it.
+quest hungry "Feed Grumble"
+  note "Grumble waits beyond the maze in the yard, and is starving. Quill sells bait, left of the hall."
+  note "Take the bait to Grumble: down to the yard, then right to the maze." when has bait
+quest pool "Drain the pool"
+  note "Take the stairs on the right of the hall, go left, and push the block."
+quest purse "A full purse"
+  note "Show Nib 100 coins. You have {coins} so far."
+  note "That's 100 coins! Show Nib." when coins >= 100
+
 map workshop "The Workshop" music=hollow dungeon goal=kingden
   row drakeden biterden bloomden hydraden wormden
   row ringden crabden echoden sorcererden kingden
@@ -442,6 +452,19 @@ room hall
         say "The stairs down here on the left go to Fairlight, for night and weather."
       option "Nothing"
         say "Mind your fingers."
+  npc 12 7 "Nib" sprites=folk palette=folkGreen dir=left id=nib
+    if quest purse and coins >= 100
+      say "A hundred coins! I only wanted to see them. Keep them."
+      quest purse done
+    else if quest hungry done and quest pool done and quest purse done
+      say "All three done! I have nothing left to ask."
+    else if quest purse
+      say "Forgot what to do? Press START, then UP twice. It's all in your journal."
+    else
+      say "I have three small jobs for you. I'll put them in your journal."
+      quest hungry
+      quest pool
+      quest purse
   sign 11 3 "UP: foes, then bosses. LEFT: the dark. RIGHT: ladder, gates and false walls. DOWN: the yard."
   sign 13 8 "Down these stairs is the annex: changing ground, copied rooms, and walls with two sides."
   stairs 11 9 -> campsite 7 4 down

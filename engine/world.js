@@ -10,6 +10,7 @@ import { addItem, addKeys, heal } from './state.js';
 import { darken } from './dark.js';
 import { Pets } from './pets.js';
 import { drawFog, drawFalling, tint, blend, sinceFlash } from './weather.js';
+import { Notices, mark } from './journal.js';
 import { weatherOn, hourOf, isNight, darkness, tick, skipTo } from './sky.js';
 
 export const HUD = 48, COLS = 16, ROWS = 12, RW = COLS * TILE, RH = ROWS * TILE;
@@ -26,6 +27,7 @@ export class World {
     this.shake = 0;
     this.fallen = {};      // beaten enemies, by room. They stay down for a while
     this.trail = [];       // rooms visited, latest first
+    this.notices = new Notices();
     this.player = new Player(this);
     this.pets = new Pets(this);
     this.load(state.at);
@@ -389,6 +391,11 @@ export class World {
     this.player.holding = null;
   }
 
+  // Starts a quest in the journal, or finishes it.
+  quest(id, to, quiet) {
+    if (mark(this.state, id, to) && !quiet) this.notices.add(id, to, this.game.quests[id].title);
+  }
+
   heal(n) { return heal(this.state, n); }
   // Takes half hearts, unless god mode is on. `least` is where it stops.
   lose(n, least = 0) { if (!this.engine.god) this.state.hp = Math.max(least, this.state.hp - n); }
@@ -408,6 +415,7 @@ export class World {
     if (this.busy) return;
     if (this.queue.length) { this.run(this.queue.shift()); return; }
     this.state.frames++;
+    this.notices.update(this);
     if (this.game.clock) tick(this.game.clock, this.state);
     this.turn();
     if (this.late.length) this.arrive();
@@ -567,5 +575,6 @@ export class World {
     const jolt = this.shake ? (this.shake % 4 < 2 ? 2 : -2) : 0;
     g.ctx.drawImage(view, 0, HUD + jolt);
     this.game.drawHud(g, this);
+    if (!this.busy && e.top === this) this.notices.draw(g);
   }
 }

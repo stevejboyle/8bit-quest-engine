@@ -97,6 +97,12 @@ export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
       uses.sky = true;
       return (s) => +(weatherOn(uses.game, s, map || s.at.map) === kind);
     }
+    // `quest NAME` is true while it's in the journal unfinished, and `quest NAME done` once it's finished.
+    if (w === 'quest' && /^[A-Za-z]/.test(peek() ?? '') && !['and', 'or'].includes(peek())) {
+      const id = next().word, want = peek() === 'done' ? next().word : 'open';
+      (uses.quests ||= []).push(id);
+      return (s) => +(s.journal[id] === want);
+    }
     if (!/^[A-Za-z]\w*$/.test(w)) fail(`I don't understand "${w}" here.`);
     uses.vars.push(w);
     return (s) => s.vars[w] || 0;
