@@ -11,6 +11,9 @@ import { darken } from './dark.js';
 import { Pets } from './pets.js';
 import { drawFog, drawFalling, tint, blend, sinceFlash } from './weather.js';
 import { Notices, mark } from './journal.js';
+import { CodeEntry } from './code.js';
+import { Terminal } from './terminal.js';
+import * as countdown from './countdown.js';
 import { weatherOn, hourOf, isNight, darkness, tick, skipTo } from './sky.js';
 
 export const HUD = 48, COLS = 16, ROWS = 12, RW = COLS * TILE, RH = ROWS * TILE;
@@ -24,6 +27,7 @@ export class World {
     if (game.clock) state.clock ??= game.clock.starts * 60;
     this.ui = new UI(engine);
     this.busy = false;     // true while a script is running, so nobody moves
+    this.cut = false;      // true if a countdown ran out in the middle of that script, so it ends there
     this.shake = 0;
     this.fallen = {};      // beaten enemies, by room. They stay down for a while
     this.trail = [];       // rooms visited, latest first
@@ -43,6 +47,8 @@ export class World {
     // Loading a save keeps the one it holds.
     const newPlace = this.mapId && this.mapId !== map && !(def.dungeon && def.dungeon === this.state.dungeon);
     this.mapId = map; this.map = def;
+    // Nobody is still at the terminal once they are somewhere else.
+    for (const s of this.engine.scenes.filter((x) => x.prompt && x.w === this)) s.close();
     this.state.dungeon = def.dungeon || '';
     this.lastTile = null;
     this.player.place(x * TILE, y * TILE, dir);
@@ -356,11 +362,25 @@ export class World {
     if (this.busy) return;
     this.busy = true;
     this.ui.top = this.player.y > RH / 2 - 8;
-    try { await script(this); } finally { this.busy = false; }
+    try { await script(this); } finally { this.busy = false; this.cut = false; }
   }
 
   say(text, name) { return this.ui.say(text, { name }); }
   ask(text, options, name) { return this.ui.ask(text, options, { name }); }
+
+  // Asks for a code. Gives back what was typed, or null if the player left.
+  code(options) { return this.engine.push(new CodeEntry(this, options)).next(); }
+  // Opens a terminal and leaves it up. Its `next()` waits for a line to be picked.
+  terminal(id, choosing) { return this.engine.push(new Terminal(this, this.game.terminals[id], choosing)); }
+
+  // One step of the countdown, if there is one. At zero its scene goes to the front of the queue, and this gives true.
+  countDown() {
+    if (!countdown.tick(this)) return false;
+    const { then } = this.state.countdown;
+    // It stays in the save until the scene starts, so nothing can slip in between and lose it.
+    this.queue.unshift(async () => { delete this.state.countdown; await this.game.scenes[then]?.(this); });
+    return true;
+  }
 
   // Adds something to the hero's belongings without any fuss.
   collect(id, n = this.game.items[id].amount || 1) {
@@ -396,6 +416,13 @@ export class World {
     if (mark(this.state, id, to) && !quiet) this.notices.add(id, to, this.game.quests[id].title);
   }
 
+  // Keeps a clue to read again later.
+  clue(id, quiet) {
+    if (this.state.clues[id]) return;
+    this.state.clues[id] = true;
+    if (!quiet) this.notices.add(`clue ${id}`, 'clue', this.game.clues[id].title);
+  }
+
   heal(n) { return heal(this.state, n); }
   // Takes half hearts, unless god mode is on. `least` is where it stops.
   lose(n, least = 0) { if (!this.engine.god) this.state.hp = Math.max(least, this.state.hp - n); }
@@ -416,6 +443,7 @@ export class World {
     if (this.queue.length) { this.run(this.queue.shift()); return; }
     this.state.frames++;
     this.notices.update(this);
+    if (this.countDown()) return;
     if (this.game.clock) tick(this.game.clock, this.state);
     this.turn();
     if (this.late.length) this.arrive();
@@ -517,6 +545,7 @@ export class World {
     this.state.hp = Math.min(this.game.hero.wakes, this.state.maxHp);
     this.player.reset();
     this.fallen = {}; this.room = null;
+    countdown.again(this.state);
     this.load(this.state.checkpoint);
     this.busy = false;
   }
@@ -575,6 +604,7 @@ export class World {
     const jolt = this.shake ? (this.shake % 4 < 2 ? 2 : -2) : 0;
     g.ctx.drawImage(view, 0, HUD + jolt);
     this.game.drawHud(g, this);
+    countdown.drawCountdown(g, this.state);
     if (!this.busy && e.top === this) this.notices.draw(g);
   }
 }

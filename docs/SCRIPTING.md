@@ -312,6 +312,103 @@ Each shows a short notice once nobody is talking. Add `quietly` to skip that. In
 
 The player presses Up twice on the pause screen to read it. The journal is saved with everything else. In the Workshop, Nib in the hall hands out three quests to try.
 
+## Codes, terminals, evidence and countdowns
+
+For games with something to work out. Each is separate, so use only the ones you need. The Workshop has all four in its back office: take the stairs at the top right of the hall. The script is `workshop/codes.quest`.
+
+### Codes
+
+`code` asks the player to type something in.
+
+```
+  sign 14 4 sprite=keypad palette=screen
+    code "Enter the PIN." digits=4
+      answer "1986"
+        sound unlock
+        signal dooropen
+      answer "0000"
+        narrate "Did you really think that would work?"
+      wrong
+        narrate "The light stays red."
+      leave
+        narrate "Maybe later."
+```
+
+- With `digits=4` there are four blanks and only digits to choose from. `length=8` shows eight blanks for letters and digits. With neither, the player can type up to 20 and isn't told how many.
+- An `answer` can list several spellings: `answer "GREY" "GRAY"`. Capitals and spaces never matter. Answers can use letters, digits, spaces and `. - @ _`.
+- An answer can come from your own numbers, so a PIN can be different in every game: `set pin = random 9999`, then `answer "{pin}"`. With `digits=4`, 0042 and 42 are the same.
+- `answer "TEA" when met_elder` only works once that's true.
+- `wrong` is for anything else, and `leave` is for backing out. Both are optional.
+
+It asks once. For three tries, put it under `repeat 3`, with a `stop` at the end of each `answer` and of `leave`.
+
+On a keyboard the player just types, then presses Enter. Escape leaves. With a gamepad or the touch buttons they pick letters on the screen, and they can also click or tap them. If the game has evidence, a CLUES button opens it there.
+
+### Terminals
+
+A `terminal` is a full screen of green text, for logs, emails and files. Write it as a block of its own, then open it with the command of the same name:
+
+```
+terminal doorlog "DOOR LOG"                  // up to 22 letters
+  "MON 08:58  TINKER   IN"
+  "MON 17:05  TINKER   OUT"
+  ""
+  "THU 03:12  MOTH     IN" id=intruder
+  "FRI 08:59  {boss}   IN" when boss > 0
+
+room records
+  sign 4 3 sprite=computer palette=screen
+    terminal doorlog
+```
+
+A line fits 29 letters, and longer ones wrap. Spaces are kept, so columns line up. Up and down scroll, and left and right turn a page.
+
+To have the player pick out a line, give it an `id=` and say what happens:
+
+```
+    terminal doorlog
+      pick intruder
+        narrate "Nobody called Moth works here."
+      wrong
+        narrate "That looks like an ordinary day."
+      leave
+        narrate "Better look again later."
+```
+
+A `pick` closes the terminal and runs its lines. After `wrong` it stays open, so they can try again. Put `stop` under `wrong` to allow only one try.
+
+### Evidence
+
+Evidence is a page of the pause screen that keeps the clues the hero has found. A game gets one by writing `clue` blocks:
+
+```
+clue torn "A torn note"                      // up to 25 letters
+  note "MBOUFSO\n\nIn pencil: B is really A"
+  note "It says LANTERN." when safe_open
+```
+
+`clue torn` puts it in the evidence and shows a short notice. Add `quietly` to skip that. Finding it again does nothing. In conditions, `clue torn` is true once it's been found.
+
+Unlike the journal, it shows every `note` whose condition is true, so a clue can grow. The newest clue comes first. A line of a note fits 25 letters, `\n` starts a new one, and one note can be 9 lines.
+
+### Countdowns
+
+```
+scene caught
+  narrate "They traced you."
+  warp cell 7 7
+
+scene break_in
+  countdown 60 "Trace" then caught           // seconds, an optional label, then the scene to run at zero
+```
+
+`countdown stop` ends it. `countdown left` is the number of seconds left, or 0 if none is running, for conditions and text: `"{countdown left} seconds left!"`.
+
+- It runs while the hero moves about, types a code, or reads a terminal. It holds while anyone talks and on the pause screen.
+- If it reaches zero in the middle of a code or terminal, that closes, the rest of that script is skipped, and the scene runs.
+- Only one runs at a time. Starting another replaces it.
+- It follows the hero from room to room, and it's saved. After a fall it starts again with the full time.
+
 ## Story commands
 
 These go under a character, an event, an item's `on use`, or a scene.
@@ -348,7 +445,7 @@ ask "Buy a tonic?"
 | `run NAME` | Runs a scene |
 | `stop` | Ends this script here |
 
-Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `coins`, `keys`, `health` and `max_health` (both in half hearts), `random 6`, the time and weather (see [above](#time-and-weather)), `quest NAME` (see [above](#the-quest-journal)), your own names, `and`, `or`, `not`, `== != < > <= >=`, `+ - * / %` and brackets. Division rounds down. Anything never set is 0.
+Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `coins`, `keys`, `health` and `max_health` (both in half hearts), `random 6`, the time and weather (see [above](#time-and-weather)), `quest NAME` (see [above](#the-quest-journal)), `clue NAME` and `countdown left` (see [above](#codes-terminals-evidence-and-countdowns)), your own names, `and`, `or`, `not`, `== != < > <= >=`, `+ - * / %` and brackets. Division rounds down. Anything never set is 0.
 
 **Things and health**
 
@@ -379,6 +476,7 @@ Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `co
 | `light` and `darken` | Lights a dark room, or puts it out |
 | `time` and `weather` | See [Time and weather](#time-and-weather) |
 | `quest NAME` | See [The quest journal](#the-quest-journal) |
+| `code`, `terminal`, `clue` and `countdown` | See [Codes, terminals, evidence and countdowns](#codes-terminals-evidence-and-countdowns) |
 | `signal prize` | Fires your own event in this room |
 | `warp ROOM X Y up` | Moves the hero. The script ends there |
 | `save` | Saves the game |

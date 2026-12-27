@@ -16,6 +16,9 @@ export function wrap(text, width) {
   return lines;
 }
 
+// The same, but a line that fits is left exactly as written, so columns and indents stay lined up.
+export const fold = (text, width) => String(text).split('\n').flatMap((l) => (l.length <= width ? [l] : wrap(l, width)));
+
 const COLS = 27, ROWS = 3;
 
 class Dialogue {
