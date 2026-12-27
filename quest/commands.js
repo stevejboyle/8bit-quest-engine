@@ -7,6 +7,7 @@ import { WEATHERS } from '../engine/sky.js';
 import { canType, matches, PROMPT_WIDTH, PROMPT_LINES, MOST } from '../engine/code.js';
 import { begin, LABEL_WIDTH, LONGEST } from '../engine/countdown.js';
 import { wrap } from '../engine/ui.js';
+import { settle, saveNow } from '../engine/events.js';
 
 const TILE = 16;
 const fail = (n, m) => { throw new QuestError(m, n.at); };
@@ -387,7 +388,7 @@ export const commands = {
   // warp MAP [ROOM] X Y [DIR]
   warp(n, ctx, args) {
     const to = ctx.place(args, n);
-    return async (w) => { w.sfx('stairs'); await w.engine.transition(() => w.load(to())); return 'stop'; };
+    return async (w) => { await settle(w); if (w.game.ended) return 'stop'; w.sfx('stairs'); await w.engine.transition(() => w.load(to())); return 'stop'; };
   },
   // run SCENE
   run(n, ctx, args) {
@@ -403,12 +404,13 @@ export const commands = {
   stop(n, ctx, args) { words(args, n, 0, 0, 'stop'); return async () => 'stop'; },
   save(n, ctx, args) {
     words(args, n, 0, 0, 'save');
-    return async (w) => { const ok = w.game.save(w); w.sfx(ok ? 'heal' : 'deny'); await w.say(ok ? 'Your journey is saved.' : 'This browser would not let the game save.'); };
+    // It waits for the whole script, or a save made here would forget the lines still to come.
+    return async (w) => { w.saving = true; };
   },
   // finish "Closing words": ends the game and returns to the title
   finish(n, ctx, args) {
     if (args.some((a) => a.str === undefined)) fail(n, 'Write it as: finish "Closing words"');
     const texts = args.map((a) => fill(a.str, n, ctx));
-    return async (w) => { w.game.ended = true; await w.engine.transition(() => w.engine.replaceAll(w.game.endingScene(w, texts.map((t) => t(w.state))))); return 'stop'; };
+    return async (w) => { if (w.saving) await saveNow(w); w.game.ended = true; await w.engine.transition(() => w.engine.replaceAll(w.game.endingScene(w, texts.map((t) => t(w.state))))); return 'stop'; };
   },
 };

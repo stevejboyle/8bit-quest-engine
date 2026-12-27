@@ -124,7 +124,8 @@ test('the pause screen, a script, autosave and leaving the game all save the sam
   w.player.x = 40; w.player.y = 80;
   e.input = { tapped: () => false, pressed: (b) => b === 'a' };
   game.pauseScene(w).update(e);
-  await compile(swap(files, 'main.quest', 'game "', 'scene keep\n  save\n\ngame "')).game.scenes.keep(w);
+  await w.run(compile(swap(files, 'main.quest', 'game "', 'scene keep\n  save\n\ngame "')).game.scenes.keep);
+  w.queue = []; w.update(e); await new Promise((done) => { setImmediate(done); }); // it saves once the script is over
   game.save(w);
   assert.equal(saved.length, 4);
   for (const at of saved) assert.deepEqual(at, saved[0]);
