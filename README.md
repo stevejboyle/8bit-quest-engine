@@ -94,8 +94,11 @@ To start a new game, make a folder next to `game/` with its own `main.quest`, an
 
 ```
 npm run check      # list every mistake in the scripts, and show the engine's version
-npm test           # test the script language
+npm test           # test the script language and play through the demo, in a few seconds
+npm run test:long  # play it many times with different luck, and press random buttons in every Workshop room
 ```
+
+The tests play the real engine without a browser, by pressing buttons. When one fails, it says which seed and buttons it used and leaves a recording. `npm run replay -- dist/replays/NAME.json` plays that again and names the first step that goes another way than it did, such as after a change to the engine. To play a game of your own like this, see `test/play/harness.mjs`. [test/COVERAGE.md](test/COVERAGE.md) lists what is covered. GitHub runs all of it for every change.
 
 **The Workshop** is a test area with one of every tool, enemy, boss, dungeon trick and kind of weather, plus codes, terminals, evidence and a countdown, for trying things and copying from. Run `npm start` and open http://localhost:8080/?game=workshop. Talk to Tinker for all the tools. `npm run check -- workshop` and `npm run build -- workshop` work on it too.
 
@@ -112,7 +115,7 @@ Progress isn't stored in the package. Opening a newer version of a game and choo
 
 ## Versions
 
-The engine's version is in `package.json` and `quest/version.js`. A game can [say which version it needs](docs/SCRIPTING.md#saying-which-engine-a-game-needs), and an older engine then asks to be updated instead of listing mistakes. Opening such a package on the page leaves the games already there as they were. Games that don't say play as before.
+The engine's version is in `package.json` and `quest/version.js`, and at the bottom of the **Games** panel. A game can [say which version it needs](docs/SCRIPTING.md#saying-which-engine-a-game-needs), and an older engine then asks to be updated instead of listing mistakes. Opening such a package on the page leaves the games already there as they were. Games that don't say play as before.
 
 When you add something to the script language, raise the middle number in both files.
 
@@ -125,8 +128,8 @@ When you add something to the script language, raise the middle number in both f
 | `quest/` | The script language: `parse.js` reads it, `compile.js` checks it, `commands.js` has the story commands, `edit.js` makes the room editor's changes, `pack.js` reads and writes packages, `version.js` compares versions |
 | `main.js`, `rooms.js`, `shelf.js`, `library.js`, `sync.js` | The page: the player and script editor, the room editor, the Games panel, where opened games are kept, and sharing them and progress through the server |
 | `engine/` | Rooms, hero, enemies, drawing, sound, input, menus, codes and terminals, saving |
-| `scripts/` | The commands: `serve`, `check`, `pack` and `build`. `store.mjs` is the server's side of keeping games and progress |
-| `test/` | Tests for the script language, packages, the room editor's changes and the engine |
+| `scripts/` | The commands: `serve`, `check`, `pack`, `build` and `replay`. `store.mjs` is the server's side of keeping games and progress |
+| `test/` | Tests for the script language, packages, the room editor's changes and the engine. `play/` plays games by itself, and `long/` holds the slow tests |
 | `docs/` | The scripting guide |
 
 To add a story command, add an entry to `quest/commands.js`. To add a kind of enemy movement, add one to `engine/behaviors.js`. To add a kind of B-button tool, add one to `engine/tools.js`.

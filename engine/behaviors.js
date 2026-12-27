@@ -1,11 +1,12 @@
 // How enemies move. A script picks one with `behavior`, and tunes it with `speed` and `shoots`.
 import { TILE } from './gfx.js';
 import { DIRS } from './input.js';
+import { chance } from './luck.js';
 import { defineActor } from './registry.js';
 import { defineEnemy, towardHero } from './actors.js';
 
 const NAMES = Object.keys(DIRS);
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const pick = (list) => list[Math.floor(chance() * list.length)];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const heroIn = (a, w, n) => Math.hypot(w.player.x - a.x, w.player.y - a.y) < n;
@@ -24,7 +25,7 @@ function drawWalker(a, g) {
 
 // Walks a while in one direction, preferring the hero when lined up.
 function wander(a, w, keen = 0.7) {
-  if (a.t > (a.turnAt || 0)) { a.dir = linedUp(a, w) && Math.random() < keen ? towardHero(a, w) : pick(NAMES); a.turnAt = a.t + 30 + Math.random() * 60; }
+  if (a.t > (a.turnAt || 0)) { a.dir = linedUp(a, w) && chance() < keen ? towardHero(a, w) : pick(NAMES); a.turnAt = a.t + 30 + chance() * 60; }
   const [dx, dy] = DIRS[a.dir];
   if (!w.move(a, dx * a.speed, dy * a.speed)) a.turnAt = a.t;
 }
@@ -49,8 +50,8 @@ export const behaviors = {
         else this.left -= this.speed;
         this.z = this.left > 0 ? Math.abs(Math.sin(this.left / TILE * Math.PI)) * 5 : 0;
       } else if (this.t > (this.rest || 0)) {
-        this.dir = Math.random() < 0.4 ? towardHero(this, w) : pick(NAMES);
-        this.left = TILE; this.rest = this.t + 40 + Math.random() * 50; this.z = 0;
+        this.dir = chance() < 0.4 ? towardHero(this, w) : pick(NAMES);
+        this.left = TILE; this.rest = this.t + 40 + chance() * 50; this.z = 0;
       }
     },
     draw(g) { g.sprite(this.sprites[this.left > 0 ? 1 % this.sprites.length : 0], this.pal, this.x, this.y - this.z); },
@@ -59,14 +60,14 @@ export const behaviors = {
   // Flutters freely over walls and water, and rests now and then.
   fly: {
     update(w) {
-      if (this.angle === undefined) { this.angle = Math.random() * 6.28; this.until = 60; }
+      if (this.angle === undefined) { this.angle = chance() * 6.28; this.until = 60; }
       if (this.t > this.until) {
-        this.resting = !this.resting && Math.random() < 0.35;
-        this.until = this.t + (this.resting ? 40 : 50 + Math.random() * 70);
+        this.resting = !this.resting && chance() < 0.35;
+        this.until = this.t + (this.resting ? 40 : 50 + chance() * 70);
       }
       if (this.resting) return;
-      this.angle += (Math.random() - 0.5) * 0.3;
-      if (Math.random() < 0.02) this.angle = Math.atan2(w.player.y - this.y, w.player.x - this.x);
+      this.angle += (chance() - 0.5) * 0.3;
+      if (chance() < 0.02) this.angle = Math.atan2(w.player.y - this.y, w.player.x - this.x);
       this.x += Math.cos(this.angle) * this.speed; this.y += Math.sin(this.angle) * this.speed;
       if (this.x < 12 || this.x > 228) { this.angle = Math.PI - this.angle; this.x = Math.max(12, Math.min(228, this.x)); }
       if (this.y < 12 || this.y > 164) { this.angle = -this.angle; this.y = Math.max(12, Math.min(164, this.y)); }
@@ -97,22 +98,22 @@ export const behaviors = {
   jump: {
     update(w) {
       if (flight(this)) return;
-      if (this.t < (this.rest ??= 20 + Math.random() * 50)) return;
+      if (this.t < (this.rest ??= 20 + chance() * 50)) return;
       for (let i = 0; i < 8; i++) {
-        const near = Math.random() < 0.35, a = Math.random() * 6.28, far = 24 + Math.random() * 40;
+        const near = chance() < 0.35, a = chance() * 6.28, far = 24 + chance() * 40;
         const x1 = clamp(near ? w.player.x : this.x + Math.cos(a) * far, 16, 224), y1 = clamp(near ? w.player.y : this.y + Math.sin(a) * far, 16, 160);
         if (Math.hypot(x1 - this.x, y1 - this.y) > 80 || w.blocked(this, x1, y1)) continue;
         this.air = { n: 0, len: Math.round(26 / Math.max(0.3, this.speed)), high: 22, x0: this.x, y0: this.y, x1, y1 };
         break;
       }
-      this.rest = this.t + 40 + Math.random() * 60;
+      this.rest = this.t + 40 + chance() * 60;
     },
     draw(g) { if (this.z > 3) g.rect(this.x + 4, this.y + 13, 8, 2, 0x0f); g.sprite(this.sprites[this.air ? 1 % this.sprites.length : 0], this.pal, this.x, this.y - this.z); },
   },
 
   // Hides underground and comes up somewhere near the hero. The last sprite is the mound.
   burrow: {
-    start() { this.hidden = true; this.next = 30 + Math.random() * 60; },
+    start() { this.hidden = true; this.next = 30 + chance() * 60; },
     update(w) {
       if (this.hidden) {
         if (this.t < this.next) return;
@@ -121,7 +122,7 @@ export const behaviors = {
         [this.x, this.y] = spot.map((v) => v * TILE);
         this.hidden = false; this.rising = this.t + 24; this.sinks = this.t + 170; this.dir = towardHero(this, w); this.turnAt = this.t + 90;
       } else if (this.t < this.rising) return;
-      else if (this.t > this.sinks) { this.hidden = true; this.next = this.t + 60 + Math.random() * 60; } else wander(this, w, 1);
+      else if (this.t > this.sinks) { this.hidden = true; this.next = this.t + 60 + chance() * 60; } else wander(this, w, 1);
     },
     draw(g) {
       const body = Math.max(1, this.sprites.length - 1), low = this.t < this.rising || this.t > this.sinks - 14;
@@ -132,7 +133,7 @@ export const behaviors = {
   // Lives in water. Comes up, takes aim, shoots and dives, healing as it goes.
   surface: {
     heavy: true,
-    start() { this.hidden = true; this.next = 30 + Math.random() * 50; },
+    start() { this.hidden = true; this.next = 30 + chance() * 50; },
     update(w) {
       if (this.hidden) {
         if (this.t < this.next) return;
@@ -143,14 +144,14 @@ export const behaviors = {
       }
       const n = this.t - this.up;
       if (n === 45) w.shoot(this, this.shot, { at: 'hero', spread: this.spread });
-      if (n > 100) { this.hidden = true; this.hp = this.maxHp; this.next = this.t + 50 + Math.random() * 60; }
+      if (n > 100) { this.hidden = true; this.hp = this.maxHp; this.next = this.t + 50 + chance() * 60; }
     },
     draw(g) { const n = this.t - this.up; g.sprite(this.sprites[n < 20 || n > 85 ? this.sprites.length - 1 : 0], this.pal, this.x, this.y); },
   },
 
   // Appears in line with the hero, casts, and vanishes. Can only be hurt while fully there.
   teleport: {
-    start() { this.ghost = true; this.next = 20 + Math.random() * 60; this.hidden = !this.unseen; },
+    start() { this.ghost = true; this.next = 20 + chance() * 60; this.hidden = !this.unseen; },
     guard() { return !this.unseen && this.t - this.came < 24; },
     update(w) {
       if (this.ghost) {
@@ -163,7 +164,7 @@ export const behaviors = {
       }
       const n = this.t - this.came;
       if (n === 50) w.shoot(this, this.shot, this.spread ? { at: 'hero', spread: this.spread } : {});
-      if (n > 95) { this.ghost = true; this.hidden = !this.unseen; this.next = this.t + Math.round((40 + Math.random() * 50) / Math.max(0.3, this.speed)); }
+      if (n > 95) { this.ghost = true; this.hidden = !this.unseen; this.next = this.t + Math.round((40 + chance() * 50) / Math.max(0.3, this.speed)); }
     },
     draw(g) { const n = this.t - this.came; if (this.unseen || this.stun || (n > 24 && n < 80) || n % 4 < 2) drawWalker(this, g); },
   },
@@ -189,14 +190,14 @@ export const behaviors = {
 
   // Creeps out of the nearest wall when the hero strays close to it. Usually given `grabs`.
   lurk: {
-    start() { this.hidden = true; this.next = 60 + Math.random() * 60; },
+    start() { this.hidden = true; this.next = 60 + chance() * 60; },
     update(w) {
       const p = w.player;
       if (this.hidden) {
         if (this.t < this.next) return;
         const gaps = { right: p.x, left: 240 - p.x, down: p.y, up: 176 - p.y }, [dir, gap] = Object.entries(gaps).sort((a, b) => a[1] - b[1])[0];
         if (gap > 40) return;
-        const [dx, dy] = DIRS[dir], side = Math.random() < 0.5 ? -40 : 40;
+        const [dx, dy] = DIRS[dir], side = chance() < 0.5 ? -40 : 40;
         this.x = dx ? (dx > 0 ? 0 : 240) : clamp(p.x + side, 16, 224); this.y = dy ? (dy > 0 ? 0 : 176) : clamp(p.y + side, 16, 160);
         this.hidden = false; this.out = dir; this.dir = dir; this.came = this.t;
         this.along = dx ? (side > 0 ? 'up' : 'down') : (side > 0 ? 'left' : 'right');
@@ -218,10 +219,10 @@ export const behaviors = {
   // Tumbles down the screen, bouncing, over and over. Cannot be beaten.
   tumble: {
     invincible: true, heavy: true,
-    start() { this.x0 = this.x; this.y = -16 - Math.random() * 60; },
+    start() { this.x0 = this.x; this.y = -16 - chance() * 60; },
     update() {
       this.x += Math.sin(this.t / 9 + this.x0) * 1.6; this.y += this.speed * 1.6; this.z = Math.abs(Math.sin(this.t / 8)) * 7;
-      if (this.y > 192) { this.y = -20 - Math.random() * 40; this.x = clamp(this.x0 + (Math.random() - 0.5) * 80, 8, 232); }
+      if (this.y > 192) { this.y = -20 - chance() * 40; this.x = clamp(this.x0 + (chance() - 0.5) * 80, 8, 232); }
     },
     draw(g) { g.sprite(this.sprites[0], this.pal, this.x, this.y - this.z, { turn: (this.t >> 3) % 4 }); },
   },
@@ -230,11 +231,11 @@ export const behaviors = {
   snake: {
     heavy: true,
     start(w) {
-      this.angle = Math.random() * 6.28; this.trail = [];
+      this.angle = chance() * 6.28; this.trail = [];
       this.parts = Array.from({ length: Math.max(0, this.hp - 1) }, (_, i) => w.spawn({ type: 'part', head: this, n: i + 1, px: this.x, py: this.y, sprite: this.sprites[1 % this.sprites.length], pal: this.pal }));
     },
     update(w) {
-      if (this.t % 50 === 0) this.bend = (Math.random() - 0.5) * 0.12;
+      if (this.t % 50 === 0) this.bend = (chance() - 0.5) * 0.12;
       if (this.t % 170 === 0) this.angle = Math.atan2(w.player.y - this.y, w.player.x - this.x);
       this.angle += this.bend || 0;
       const nx = this.x + Math.cos(this.angle) * this.speed, ny = this.y + Math.sin(this.angle) * this.speed;

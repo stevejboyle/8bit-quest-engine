@@ -1,0 +1,49 @@
+# Tests every change. The slow playthroughs run beside the quick tests, so those answer first.
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - run: npm run check -- workshop
+      - run: npm run build
+      - run: npm run build -- workshop
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: replays-quick
+          path: dist/replays
+          if-no-files-found: ignore
+
+  long:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm run test:long
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: replays-long
+          path: dist/replays
+          if-no-files-found: ignore

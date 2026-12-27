@@ -1,0 +1,34 @@
+# What the play tests cover
+
+Each line is a rule of play, a way it could go wrong, and the test that would notice. `coverage.test.mjs` checks that the tests named here exist, and that every play test in `mechanics.test.mjs` is listed.
+
+| Rule | What could go wrong | Test |
+|---|---|---|
+| Shield | Lets a shot in from the front | `shield: stops a shot from the front` |
+| Shield | Stops shots it shouldn't | `shield: does nothing against a shot from behind`, `shield: does nothing against a shot from the side`, `shield: is away while the sword is out` |
+| Shield | The strength of shots and shields is ignored | `shield: a strong shot against` |
+| Front armor | Protects from every side, or from none | `armor: turns a blow from the front and not one from behind` |
+| Sword | One swing counts several times | `sword: one swing hurts an enemy only once` |
+| Sword bolt | Missing at full health, several at once, or there after a hurt | `sword bolt: flies at full health and hits from afar, one at a time`, `sword bolt: stays home after a hurt` |
+| Bomb | A weak wall holds, or the blast reaches too far or not far enough | `bomb: opens a weak wall, and hurts nobody who steps back`, `bomb: hurts the hero who stays` |
+| Tools | Used up twice, never, or below none | `bomb: only one burns at a time, and the last one leaves the hand empty`, `bow: each arrow costs a coin, and there are none without`, `candle: `, `bait: is used up, and hungry enemies go to it` |
+| Finishing blow | The boss dies of something else, or can't be finished | `finisher: other blows don\'t end it, and the right one does` |
+| Finishing blow | The boss never gets up again | `finisher: left alone, the boss gets up with half its health` |
+| Rooms | The hero comes in at the wrong place, or bounces between warps | `rooms: walking off the edge comes in on the other side, and back`, `rooms: a warp leads there, and the hero doesn\'t bounce back` |
+| Rooms | Leaving halfway makes a room impossible to clear | `rooms: beaten enemies stay down next door, and an unfinished room can still be cleared` |
+| Locks | Takes a second key, or shuts again after a reload | `lock: takes one key, and stays open from both sides and after a reload` |
+| Falling | Loses belongings, or wakes in the wrong place | `falling: wakes at the checkpoint with full hearts and everything the hero had` |
+| Falling | Unsaved play leaks into the save | `falling: going back to the title keeps only what was saved` |
+| Puzzles | Solved ones undo themselves, or the prize is lost | `puzzle: a block on its plate opens the way for good` |
+| Puzzles | A wrong push can't be put right | `puzzle: a block pushed wrong is back in place after leaving` |
+| Stopwatch | A stopped enemy can't be beaten (0.2.2) | `stopwatch: an enemy stopped just after a blow can still be beaten`, `every kind of enemy that can be beaten still can be once time has stopped, whatever it was doing` |
+| Winning | The prize is lost by falling in the same step (0.2.2) | `winning: the prize is there even if the hero falls in the same step` |
+| Winning | The prize is lost by leaving in the same step (0.2.2) | `winning: the prize is there even if the hero leaves in the same step` |
+| Saves | Chests refill or doors shut when a script changes | `a save from 0.2.1 survives ` |
+| Whole game | Something along the way can't be done | `Lantern Hollow can be finished: the dungeon, its puzzle and its king, then a reload, the treasures and the ending`, `Lantern Hollow can be finished with seed ` |
+| Whole game | Something breaks when played in an unexpected way | `random buttons do no harm in ` |
+| Chance | The same seed gives another game | `chance: a seed and the same buttons give the same game, and another seed a different one`, `chance: two games side by side don\'t disturb each other` |
+| Chance | A normal game always goes the same way | `chance: without a seed it is left to the browser` |
+| Replays | A change goes unnoticed, or is blamed on the wrong step | `replay: names the first step that goes another way, and what is different there` |
+
+Not covered by playing: rafts, ladders, mazes, time and weather, codes, terminals and countdowns. The random buttons reach some of those, and `quest.test.mjs` tests parts of them directly.

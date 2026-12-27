@@ -78,6 +78,7 @@ h2 { margin: 0; font: 700 26px/1.1 "Pixelify Sans", "Courier New", monospace; co
 #question p, #note { margin: 0; white-space: pre-wrap; }
 #note { margin-top: 12px; }
 #note:empty { display: none; }
+#version { margin: 12px 0 0; font-size: 14px; opacity: .75; }
 #note.bad, #report.bad { background: #fff; color: #8c1024; padding: 10px 12px; border-radius: 8px; font-weight: 600; }
 :fullscreen#console { max-width: none; height: 100%; margin: 0; border-radius: 0; box-shadow: none; background: var(--glass); padding: 0; gap: 0; }
 :fullscreen#console header, :fullscreen#console #keys { display: none; }

@@ -1,4 +1,5 @@
 import { keysHeld } from '../engine/state.js';
+import { chance } from '../engine/luck.js';
 import { WEATHERS, hourOf, dayOf, isNight, weatherOn } from '../engine/sky.js';
 import { secondsLeft } from '../engine/countdown.js';
 
@@ -98,7 +99,7 @@ export function parseExpr(toks, at, uses = { items: [], vars: [] }) {
     if (w === 'has') { const id = name('has'); uses.items.push(id); return (s) => (s.items[id] ? 1 : 0); }
     if (w === 'count') { const id = name('count'); uses.items.push(id); return (s) => s.items[id] || 0; }
     if (w === 'full') { const id = name('full'); uses.items.push(id); return (s) => { const max = s.limits[id] || uses.max?.(id); return max && (s.items[id] || 0) >= max ? 1 : 0; }; }
-    if (w === 'random') { uses.luck = true; const v = atom(); return (s) => 1 + Math.floor(Math.random() * v(s)); }
+    if (w === 'random') { uses.luck = true; const v = atom(); return (s) => 1 + Math.floor(chance() * v(s)); }
     if (BUILTIN[w]) return BUILTIN[w];
     if (uses.game?.clock && Object.hasOwn(CLOCK_WORDS, w)) { uses.sky = true; return CLOCK_WORDS[w](uses.game.clock); }
     // `weather rain`, or `weather rain in MAP`. On its own, "weather" is just a name.

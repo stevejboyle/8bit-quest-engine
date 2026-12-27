@@ -1,4 +1,6 @@
 // Everything that gets saved lives in one plain object, so saving is just JSON.
+import { chance } from './luck.js';
+
 export const SAVE_VERSION = 1;
 
 // `at` is where the player is, `checkpoint` is where they come back after falling, and `entrance` is where they came into this map or dungeon.
@@ -12,7 +14,7 @@ export function newState(start) {
   return {
     version: SAVE_VERSION, at: { ...start }, checkpoint: { ...start }, entrance: { ...start },
     hp: 6, maxHp: 6, coins: 0, items: {}, equipped: null, flags: {}, vars: {}, seen: {}, frames: 0,
-    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false, terrain: {}, skies: {}, journal: {}, clues: {}, seed: Math.floor(Math.random() * 1e9), named: true,
+    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false, terrain: {}, skies: {}, journal: {}, clues: {}, seed: Math.floor(chance() * 1e9), named: true,
   };
 }
 
