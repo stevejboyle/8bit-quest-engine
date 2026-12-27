@@ -462,6 +462,51 @@ test('up goes round the pause pages, and only a game with quests or clues has pa
   assert.equal(tour(compile(files).game), 'items,map,items,map,items');
 });
 
+// Every sprite the pause screen draws for one of the hero's things, by the page it is on.
+async function belongings(tools, rest) {
+  const { addScreens } = await import('../engine/screens.js');
+  const { game } = compile(files), e = { ...fakeEngine(), dev: false };
+  addScreens(e, game, { read: () => null, write: () => true });
+  const state = newState(game.start());
+  state.items = {};
+  for (let i = 0; i < tools; i++) { game.items['t' + i] = { id: 't' + i, label: 'Tool ' + i, sprite: 't' + i, pal: 'gold', equip: true, kind: 'bomb' }; state.items['t' + i] = 1; }
+  for (let i = 0; i < rest; i++) { game.items['r' + i] = { id: 'r' + i, label: 'Thing ' + i, sprite: 'r' + i, pal: 'gold', kind: 'treasure' }; state.items['r' + i] = 1; }
+  state.equipped = tools ? 't0' : null;
+  const pause = game.pauseScene(new World(e, game, state));
+  const press = (b) => { e.input = { tapped: (x) => x === b, pressed: (x) => x === b }; pause.update(e); };
+  const look = () => {
+    const sprites = {}, words = [];
+    e.frame = 0;
+    pause.draw({ window() {}, rect() {}, center() {}, sprite(name, pal, x, y) { sprites[name] = [x, y]; }, text(s, x, y) { words.push([String(s), x, y]); } }, e);
+    return { sprites, words };
+  };
+  return { pause, press, look, state };
+}
+
+test('with more tools than fit on the pause screen, the one picked is always in sight', async () => {
+  const t = await belongings(40, 0), seen = new Set();
+  for (const way of ['right', 'left']) for (let i = 0; i < 40; i++) {
+    const { sprites } = t.look(), at = sprites[t.state.equipped];
+    assert.ok(at, `${t.state.equipped} is picked but not shown`);
+    assert.ok(at[1] >= 92 && at[1] < 134, 'it stays clear of the words below');
+    seen.add(t.state.equipped); t.press(way);
+  }
+  assert.equal(seen.size, 40);
+});
+
+test('with more belongings than fit on the pause screen, the rest are on pages of their own', async () => {
+  const few = await belongings(2, 18);
+  few.press('up'); assert.equal(few.pause.page, 'map');
+  const t = await belongings(2, 60), seen = new Set();
+  const { sprites, words } = t.look();
+  assert.equal(Object.keys(sprites).filter((s) => s[0] === 'r').length, 18);
+  assert.ok(words.some(([s]) => /UP more/.test(s)), 'it says where the rest are');
+  t.press('up'); assert.equal(t.pause.page, 'belongings');
+  for (let i = 0; i < t.pause.sheets.length; i++) { const { words } = t.look(); for (const [s, x, y] of words) { if (/^Thing/.test(s)) seen.add(s); assert.ok(x + s.length * 8 <= 240 && y < 226, s); } t.press('right'); }
+  assert.equal(seen.size, 60);
+  t.press('up'); assert.equal(t.pause.page, 'map');
+});
+
 for (const [name, a, b, want] of [
   ['a quest that does not exist', '  quest cat\n', '  quest catt\n', /There is no quest called "catt"\. Did you mean "cat"/],
   ['a quest with nothing to do', '  note "Bake it."\n', '', /Say what there is to do/],

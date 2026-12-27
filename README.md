@@ -25,7 +25,7 @@ npm run build                # writes dist/game.html
 npm run build -- workshop    # writes dist/workshop.html
 ```
 
-Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses. While paused you can pick an item, press Up for the map, the quest journal and the evidence, and save. When a game asks for a password or a PIN, type it on the keyboard, or pick the letters on the screen. A game with `autosave` in its script also saves by itself on entering each room. Gamepads and touch screens work too.
+Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses. While paused you can pick an item, press Up for the rest of your belongings if there are too many for one screen, the map, the quest journal and the evidence, and save. When a game asks for a password or a PIN, type it on the keyboard, or pick the letters on the screen. A game with `autosave` in its script also saves by itself on entering each room. Gamepads and touch screens work too.
 
 ## Run it on a server
 
@@ -96,9 +96,10 @@ To start a new game, make a folder next to `game/` with its own `main.quest`, an
 npm run check      # list every mistake in the scripts, and anything nobody could ever reach
 npm test           # test the script language and play through the demo, in a few seconds
 npm run test:long  # play it many times with different luck, and press random buttons in every Workshop room
+npm run soak       # a day of play in a minute or two, looking for anything that sticks, breaks or grows
 ```
 
-The tests play the real engine without a browser, by pressing buttons. When one fails, it says which seed and buttons it used and leaves a recording. `npm run replay -- dist/replays/NAME.json` plays that again and names the first step that goes another way than it did, such as after a change to the engine. To play a game of your own like this, see `test/play/harness.mjs`. [test/COVERAGE.md](test/COVERAGE.md) lists what is covered. GitHub runs all of it for every change.
+The tests play the real engine without a browser, by pressing buttons. When one fails, it says which seed and buttons it used and leaves a recording. `npm run replay -- dist/replays/NAME.json` plays that again and names the first step that goes another way than it did, such as after a change to the engine. To play a game of your own like this, see `test/play/harness.mjs`. [test/COVERAGE.md](test/COVERAGE.md) lists what is covered. GitHub runs all of it for every change. [docs/TESTED.md](docs/TESTED.md) says which browsers it has been tried in, how fast it runs, and what nobody has tried yet.
 
 **The Workshop** is a test area with one of every tool, enemy, boss, dungeon trick and kind of weather, plus codes, terminals, evidence and a countdown, for trying things and copying from. Run `npm start` and open http://localhost:8080/?game=workshop. Talk to Tinker for all the tools. `npm run check -- workshop` and `npm run build -- workshop` work on it too.
 

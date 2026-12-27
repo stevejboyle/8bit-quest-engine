@@ -1,6 +1,7 @@
 // Everything around the world: title, status bar, pause, game over and ending.
 import { W, H } from './gfx.js';
 import { Menu, wrap } from './ui.js';
+import { MORE } from './font.js';
 import { World } from './world.js';
 import { newState, SaveSlot, keysHeld } from './state.js';
 import { roomKey } from './saves.js';
@@ -9,6 +10,9 @@ import { pagesOf, drawPages } from './journal.js';
 import { evidencePages, hasEvidence } from './evidence.js';
 import { snowfall } from './snow.js';
 import { clockText } from './sky.js';
+
+// On the pause screen: how many things go in a row, how many fit, and how many fit on a page with their names.
+const ROW = 9, ROOM = 18, NAMED = 6;
 
 function big(g, str, y, code, scale = 2) {
   g.ctx.save();
@@ -106,9 +110,11 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     }
   };
 
-  // Up and down turn the pages: belongings, then the map, then the journal and the evidence if this game has them.
-  const pages = ['items', 'map', ...(Object.keys(game.quests || {}).length ? ['journal'] : []), ...(hasEvidence(game) ? ['evidence'] : [])];
-  game.pauseScene = (w) => ({
+  // Up and down turn the pages: belongings, all of them by name if there are too many for one page, then the map,
+  // then the journal and the evidence if this game has them.
+  const belongings = (w) => Object.keys(w.state.items).map((id) => game.items[id]).filter(Boolean);
+  const pagesFor = (w) => ['items', ...(belongings(w).filter((d) => !d.equip).length > ROOM ? ['belongings'] : []), 'map', ...(Object.keys(game.quests || {}).length ? ['journal'] : []), ...(hasEvidence(game) ? ['evidence'] : [])];
+  game.pauseScene = (w, pages = pagesFor(w)) => ({
     overlay: true,
     secrets: true, note: '', page: 'items', chart: null, floor: 0, leaf: 0,
     turnTo(page) {
@@ -118,6 +124,10 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
         this.floor = Math.max(0, all.indexOf(w.map));
         this.chart = chartOf(w, all[this.floor]);
         this.many = all.length > 1;
+      } else if (page === 'belongings') {
+        const all = belongings(w).filter((d) => !d.equip);
+        this.sheets = Array.from({ length: Math.ceil(all.length / NAMED) }, (_, i) => all.slice(i * NAMED, (i + 1) * NAMED));
+        this.leaf = 0; this.many = this.sheets.length > 1;
       } else if (page !== 'items') { this.sheets = (page === 'journal' ? pagesOf : evidencePages)(game, w.state); this.leaf = 0; this.many = this.sheets.length > 1; }
       w.sfx('move');
     },
@@ -139,19 +149,32 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
       g.window(8, 52, 240, 180);
       if (this.page !== 'items') {
         const map = this.page === 'map', up = `UP ${pages[pages.indexOf(this.page) + 1] || pages[0]}`;
-        if (map) drawChart(g, this.chart, w, e.frame); else drawPages(g, this.sheets, this.leaf, this.page === 'journal' ? 'Journal' : 'Evidence');
+        if (map) drawChart(g, this.chart, w, e.frame);
+        else if (this.page === 'belongings') {
+          drawPages(g, this.sheets.map(() => []), this.leaf, 'Belongings', 0, '');
+          this.sheets[this.leaf].forEach((d, i) => {
+            const n = w.state.items[d.id] > 1 ? ' x' + w.state.items[d.id] : '';
+            g.sprite(d.sprite, d.pal, 24, 78 + i * 20);
+            g.text(d.label.slice(0, 23 - n.length) + n, 48, 82 + i * 20);
+          });
+        } else drawPages(g, this.sheets, this.leaf, this.page === 'journal' ? 'Journal' : 'Evidence');
         g.text(this.note || (this.many ? `< > ${map ? 'floors' : 'more'}   ${up}` : up), 24, 206, this.note ? 0x2a : 0x10);
         g.text('A save     START return', 24, 218, 0x10);
         return;
       }
       g.text(w.map.label, 24, 62, 0x28);
-      const own = Object.keys(w.state.items).map((id) => game.items[id]).filter(Boolean);
+      const own = belongings(w);
       const tools = own.filter((d) => d.equip), rest = own.filter((d) => !d.equip);
-      const spot = (i, y) => [24 + (i % 9) * 23, y + Math.floor(i / 9) * 21];
+      const spot = (i, y) => [24 + (i % ROW) * 23, y + Math.floor(i / ROW) * 21];
       g.text('B button', 24, 78, 0x21);
       if (game.clock) { const t = clockText(w.state); g.text(t, 232 - t.length * 8, 78, 0x10); }
       if (!tools.length) g.text('Nothing yet', 24, 94, 0x00);
-      tools.slice(0, 18).forEach((d, i) => {
+      // Two rows fit. With more, they scroll to the row of the one in hand.
+      const picked = Math.max(0, tools.findIndex((d) => d.id === w.state.equipped)), rows = Math.ceil(tools.length / ROW);
+      const first = Math.max(0, Math.min(Math.floor(picked / ROW), rows - 2));
+      if (first > 0) g.text('-', 232, 92);
+      if (first + 2 < rows) g.text(MORE, 232, 121);
+      tools.slice(first * ROW, first * ROW + ROOM).forEach((d, i) => {
         const [x, y] = spot(i, 92);
         if (d.id === w.state.equipped && e.frame % 24 < 18) { g.rect(x - 3, y - 2, 22, 20, 0x16); g.rect(x - 2, y - 1, 20, 18, 0x0f); }
         g.sprite(d.sprite, d.pal, x, y);
@@ -160,8 +183,9 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
       if (cur) g.text(`${cur.label}${w.state.items[cur.id] > 1 ? ' x' + w.state.items[cur.id] : ''}`, 24, 134);
       g.text('Belongings', 24, 150, 0x21);
       if (!rest.length) g.text('Nothing yet', 24, 166, 0x00);
-      rest.slice(0, 18).forEach((d, i) => g.sprite(d.sprite, d.pal, ...spot(i, 162)));
-      g.text(this.note || (canJump() ? 'UP map       DOWN jump to' : tools.length > 1 ? '< > choose   UP map' : 'UP map'), 24, 206, this.note ? 0x2a : 0x10);
+      rest.slice(0, ROOM).forEach((d, i) => g.sprite(d.sprite, d.pal, ...spot(i, 162)));
+      const up = rest.length > ROOM ? 'UP more' : 'UP map';
+      g.text(this.note || (canJump() ? `${up.padEnd(12)} DOWN jump to` : tools.length > 1 ? `< > choose   ${up}` : up), 24, 206, this.note ? 0x2a : 0x10);
       g.text('A save     START return', 24, 218, 0x10);
     },
   });

@@ -40,10 +40,13 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Starting over | The old game acts on the new one, or the screen stays dark | `the old game can't reach into the new one`, `a fade always ends, even if what it was for goes wrong` |
 | Saves | Closing the page in the middle of a scene loses or repeats part of it | `closing the page: a script that saves halfway never loses its later lines, or repeats its earlier ones`, `closing the page: with autosave on, a scene that goes on in another room is never cut short` |
 | Saves | Chests refill or doors shut when a script changes | `a save from 0.2.1 survives ` |
+| Pause screen | Something the hero carries can't be seen or picked, because there is so much of it (0.9.0) | `with more tools than fit on the pause screen, the one picked is always in sight`, `with more belongings than fit on the pause screen, the rest are on pages of their own` |
 | Whole game | Something along the way can't be done | `Lantern Hollow can be finished: the dungeon, its puzzle and its king, then a reload, the treasures and the ending`, `Lantern Hollow can be finished with seed ` |
 | Whole game | Something breaks when played in an unexpected way | `random buttons do no harm in ` |
 | Chance | The same seed gives another game | `chance: a seed and the same buttons give the same game, and another seed a different one`, `chance: two games side by side don\'t disturb each other` |
 | Chance | A normal game always goes the same way | `chance: without a seed it is left to the browser` |
 | Replays | A change goes unnoticed, or is blamed on the wrong step | `replay: names the first step that goes another way, and what is different there` |
+
+`npm run soak` plays on for as long as it is told to, and `npm run test:browser` tries the page in a real browser. [docs/TESTED.md](../docs/TESTED.md) has the results of both.
 
 Not covered by playing: ladders, mazes, time and weather, codes and terminals. The random buttons reach some of those, and `quest.test.mjs` tests parts of them directly.
