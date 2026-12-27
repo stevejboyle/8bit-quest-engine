@@ -10,6 +10,7 @@ import { behaviors, enemyFromScript } from '../engine/behaviors.js';
 import { DIRS } from '../engine/input.js';
 import { tools } from '../engine/tools.js';
 import { WEATHERS } from '../engine/sky.js';
+import { nameAll } from '../engine/saves.js';
 import { NOTE_WIDTH, TITLE_WIDTH } from '../engine/journal.js';
 import { CLUE_LINES } from '../engine/evidence.js';
 import { HEADING_WIDTH } from '../engine/terminal.js';
@@ -619,7 +620,7 @@ export function compile(files) {
       on: (c) => {
         const l = line(c, { flags: ['once'] }), [ev, ...rest] = l.words;
         if (!ev) fail(c, 'Say when it happens: on enter, on clear, on switch, on step X Y, or on SIGNAL.');
-        const e = { on: ev, once: !!l.opt.once, when: l.when, script: compileBlock(c.children, ctx) };
+        const e = { on: ev, line: c.tokens.map((t) => c.text.slice(t.from, t.end)).join(' '), once: !!l.opt.once, when: l.when, script: compileBlock(c.children, ctx) };
         if (ev === 'step') Object.assign(e, xy({ words: rest }, c), { w: rest[2] ? num(rest[2], c, 'Width') : 1, h: rest[3] ? num(rest[3], c, 'Height') : 1 });
         if (ev === 'hour' && rest.length) {
           if (!ctx.clock) fail(c, 'This game has no clock. Add a line to its game block: clock');
@@ -638,6 +639,7 @@ export function compile(files) {
         room.events.push(e);
       },
     });
+    for (const a of nameAll(room)) warn(a.node, a.id ? `Something else in this room has id=${a.id} too, so a save can't tell them apart. Give each its own.` : 'Something of the same kind is on this tile, so a save could mix them up. Give each an id=.');
     room.art = attempt(() => artOf(id, n)); // last, to know of mistakes in the lines above
     const waits = room.actors.find((a) => [a.appears, a.opens, a.after].includes('clear'))?.node || n.children.find((c) => c.tokens[0]?.word === 'on' && c.tokens[1]?.word === 'clear');
     const beatable = room.actors.some((a) => a.wakes || (a.type.startsWith('enemy:') && !game.enemies[a.type.slice(6)].invincible && !behaviors[game.enemies[a.type.slice(6)].behavior].invincible));

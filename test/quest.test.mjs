@@ -749,7 +749,7 @@ test('a game with no engine line gets a hint about newer engines only for words 
 
 test('an exported game sums up the progress, holds the whole save, and names only what the player has met', async () => {
   const { progressFile } = await import('../engine/export.js');
-  const { game } = journal(), state = { ...newState(game.start()), items: { sword: 1 }, seen: { [`${game.start().map}/0,0`]: true }, frames: 7300 };
+  const { game } = journal(), state = { ...newState(game.start()), items: { sword: 1 }, seen: { [`@${game.maps[game.start().map].rooms[0][0]}`]: true }, frames: 7300 };
   state.journal.cat = 'open';
   const out = JSON.parse(progressFile(game, state, { from: 'playing' }));
   assert.deepEqual(out.state, state);

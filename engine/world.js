@@ -7,6 +7,7 @@ import { actorTypes } from './registry.js';
 import './actors.js';
 import { Player } from './player.js';
 import { addItem, addKeys, heal } from './state.js';
+import { fit, roomKey } from './saves.js';
 import { darken } from './dark.js';
 import { Pets } from './pets.js';
 import { drawFog, drawFalling, tint, blend, sinceFlash } from './weather.js';
@@ -34,7 +35,12 @@ export class World {
     this.notices = new Notices();
     this.player = new Player(this);
     this.pets = new Pets(this);
+    const { moved, lost } = fit(game, state);
+    if (lost.length) console.warn(`This save is from before a change to the script, and these notes in it no longer fit anything: ${lost.join(', ')}`);
     this.load(state.at);
+    // What stood there may have changed since, or be back where it was.
+    this.stepClear(true);
+    if (moved) this.queue.unshift(() => this.say('The place where you saved has changed, so you wake somewhere else.'));
   }
 
   sfx(name) { this.engine.audio.effect(name); }
@@ -66,7 +72,7 @@ export class World {
     this.rx = rx; this.ry = ry;
     this.room = this.roomAt(rx, ry);
     if (!this.room) throw new Error(`Map "${this.mapId}" has no room at ${rx},${ry}`);
-    this.roomKey = `${this.mapId}/${rx},${ry}`;
+    this.roomKey = roomKey(this.room.id);
     this.state.seen[this.roomKey] = true;
     this.art = this.artOf(this.room);
     this.down = this.recall();
@@ -78,8 +84,8 @@ export class World {
     this.solved = this.flag(`${this.roomKey}/clear`) && specs.some((s) => s.appears === 'clear' || s.opens === 'clear' || s.after === 'clear');
     this.born = [];
     this.sky = this.lookUp(); this.late = [];
-    specs.forEach((spec, i) => {
-      const id = this.idOf(spec, i);
+    specs.forEach((spec) => {
+      const id = this.idOf(spec);
       if (this.flag(id + '/gone')) return;
       if (spec.when && !spec.when(this.state)) return;
       if (this.isDown(spec, id)) {
@@ -97,7 +103,7 @@ export class World {
     this.trigger('enter');
   }
 
-  idOf(spec, i) { return `${this.roomKey}/${spec.id || i}`; }
+  idOf(spec) { return `${this.roomKey}/${spec.mark}`; }
   isDown(spec, id) { return this.down.has(id) || (this.solved && !!actorTypes[spec.type]?.enemy); }
   // Puts something from the room's script in its place, or keeps it back until the event it waits for.
   bringIn(spec, id) {
@@ -117,9 +123,9 @@ export class World {
     if (now.hour === was.hour && now.night === was.night && now.weather === was.weather) return;
     this.late = [];
     const foes = this.foes().length;
-    (this.room.actors || []).forEach((spec, i) => {
+    (this.room.actors || []).forEach((spec) => {
       if (!spec.live) return;
-      const id = this.idOf(spec, i), here = this.actors.filter((a) => a.origin === id && !a.dead);
+      const id = this.idOf(spec), here = this.actors.filter((a) => a.origin === id && !a.dead);
       if (!spec.when(this.state)) {
         for (const a of here) { this.kill(a); if (!a.hidden) this.spawn({ type: 'puff', px: a.x + a.ox + a.w / 2 - 8, py: a.y + a.oy + a.h / 2 - 8 }); }
         this.pending = this.pending.filter((s) => s.id !== id);
@@ -182,18 +188,20 @@ export class World {
     this.art = this.artOf(room);
     this.stepClear();
   }
-  // If the ground under the hero turned solid, puts them on the nearest open tile.
-  stepClear() {
+  // If the ground under the hero turned solid, puts them on the nearest open tile. `all` looks for things in the way too.
+  stepClear(all) {
     const p = this.player, stuck = (x, y) => { const b = this.box(p, x, y); return [[b.x, b.y], [b.x + b.w - 0.01, b.y], [b.x, b.y + b.h - 0.01], [b.x + b.w - 0.01, b.y + b.h - 0.01]].some(([a, c]) => this.tile(Math.floor(a / TILE), Math.floor(c / TILE))?.solid); };
-    if (!stuck(p.x, p.y)) return;
+    const inWay = (x, y) => all && this.actors.some((a) => a.solid && !a.oneWay && !a.hidden && overlap(this.box(a), this.box(p, x, y)));
+    if (!inWay(p.x, p.y) && !stuck(p.x, p.y)) return;
     const spots = [];
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!this.tile(x, y).solid && !this.blocked(p, x * TILE, y * TILE)) spots.push([x * TILE, y * TILE]);
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!this.tile(x, y).solid && !this.blocked(p, x * TILE, y * TILE) && !inWay(x * TILE, y * TILE)) spots.push([x * TILE, y * TILE]);
     const near = spots.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
     if (near) { [p.x, p.y] = near; p.stopAction(); }
   }
 
-  // Where a saved game picks up again.
-  get spot() { const p = this.player; return { map: this.mapId, rx: this.rx, ry: this.ry, x: p.x / TILE, y: p.y / TILE, dir: p.dir }; }
+  // Every save, however it's made, picks up again at state.at: where the hero came into this room, where they last stepped
+  // off a raft, or a `checkpoint` they've passed in it. Never in the middle of a crossing.
+  get spot() { const p = this.player; return { room: this.room.id, map: this.mapId, rx: this.rx, ry: this.ry, x: p.x / TILE, y: p.y / TILE, dir: p.dir }; }
   markSpot() { this.state.at = this.spot; }
 
   // Enemies that must fall before the room counts as clear.
@@ -208,8 +216,8 @@ export class World {
 
   // Lines up the room's scripts for an event. They run once the hero is free to act.
   trigger(event, test = () => true) {
-    (this.room.events || []).forEach((ev, i) => {
-      const id = `${this.roomKey}/event${i}`;
+    (this.room.events || []).forEach((ev) => {
+      const id = `${this.roomKey}/${ev.mark}`;
       if (ev.on !== event || !test(ev) || (ev.once && this.flag(id)) || (ev.when && !ev.when(this.state))) return;
       this.queue.push(async () => { if (ev.once) this.setFlag(id); await ev.script(this); });
     });
@@ -261,8 +269,8 @@ export class World {
       if (!next) continue;
       const i = next.actors.findIndex((s) => s.type === a.type && s.x === (sx ? COLS - 1 - x : x) && s.y === (sy ? ROWS - 1 - y : y));
       if (i < 0) continue;
-      const key = `${this.mapId}/${this.rx + sx},${this.ry + sy}`, spec = next.actors[i];
-      this.setFlag(`${key}/${spec.id || i}/gone`);
+      const key = roomKey(next.id), spec = next.actors[i];
+      this.setFlag(`${key}/${spec.mark}/gone`);
       if (spec.fires) this.setFlag(`${key}/${spec.fires}`);
     }
   }
@@ -326,6 +334,7 @@ export class World {
 
   // Sends a shot from an actor. `at: 'hero'` aims it, and `spread` fans out that many.
   shoot(from, name, { at, dir = from.dir, spread = 1 } = {}) {
+    if (from.enemy && this.freeze) return;
     const s = { ...(this.game.shots[name] || {}) }, b = this.box(from);
     const px = b.x + b.w / 2 - 8, py = b.y + b.h / 2 - 8, speed = s.speed || (at ? 1.7 : 2);
     if (!at) this.spawn({ type: 'shot', ...s, speed, px, py, dir });
@@ -456,6 +465,8 @@ export class World {
     for (const a of [...this.actors]) {
       if (a.dead) continue;
       if (!this.freeze || !(a.enemy || a.type === 'shot')) this.updateActor(a);
+      // Time stops for an enemy once it can be hit. Until then it comes up, lands or opens, or it could never be beaten.
+      else if (a.enemy && (a.hidden || a.z > 6 || a.guard?.(this))) this.updateActor(a, false);
       else if (a.inv) a.inv--; // still gets over a blow, or nothing could hit it twice
     }
     this.actors = this.actors.filter((a) => !a.dead);
@@ -480,7 +491,7 @@ export class World {
     this.trigger('step', (ev) => tx >= ev.x && tx < ev.x + ev.w && ty >= ev.y && ty < ev.y + ev.h);
   }
 
-  updateActor(a) {
+  updateActor(a, harmful = true) {
     a.t++;
     if (a.inv) a.inv--;
     if (a.knock) {
@@ -489,7 +500,7 @@ export class World {
       if (--a.knock.n <= 0) a.knock = null;
     } else if (a.stun) a.stun--;
     else a.think ? a.think(this) : a.update?.(this);
-    if (a.enemy && !a.hidden && !a.stun && !a.dead && a.z < 8 && overlap(this.box(a), this.box(this.player))) a.contact(this);
+    if (harmful && a.enemy && !a.hidden && !a.stun && !a.dead && a.z < 8 && overlap(this.box(a), this.box(this.player))) a.contact(this);
   }
 
   async warp(to, sound) {

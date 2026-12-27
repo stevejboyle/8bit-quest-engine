@@ -30,7 +30,7 @@ async function boot(keep, begin) {
   const world = keep && game?.world?.();
   let state = world?.state;
   if (begin) state = begin(state, g);
-  else if (state) Object.assign(state.at, { x: world.player.x / 16, y: world.player.y / 16, dir: world.player.dir });
+  else if (state && !world.player.sail) state.at = world.spot;
   const input = engine?.input, muted = engine?.audio.muted;
   engine?.stop(); engine?.audio.stop(); engine?.audio.ctx?.close();
   g.install();
@@ -42,9 +42,7 @@ async function boot(keep, begin) {
   engine.audio.setMuted(!!muted);
   game = addScreens(engine, g, library.slot(current.id));
   game.world = () => engine.scenes.find((s) => s.player);
-  if (state) {
-    try { game.play(structuredClone(state)); } catch { game.play({ ...structuredClone(state), at: g.start(), checkpoint: g.start() }); }
-  } else game.title_();
+  if (state) game.play(structuredClone(state)); else game.title_();
   if (keep) engine.audio.unlock();
   engine.start();
   held = false;
@@ -262,9 +260,10 @@ const shelf = addShelf({
   unsaved() {
     const w = game?.world?.();
     if (!w || w.state.test || w.state.hp <= 0 || library.progress(current.id)?.frames === w.state.frames) return '';
-    return w.busy ? 'busy' : 'yes';
+    // Scripts about to run aren't in the save, so one made now would lose them.
+    return w.busy || w.queue.length ? 'busy' : 'yes';
   },
-  save() { const w = game.world(); w.markSpot(); return game.save(w); },
+  save() { return game.save(game.world()); },
   // The progress of the hero in play, or null on the title screen and in test runs.
   running() { const s = game?.world?.()?.state; return s && !s.test ? s : null; },
   // Where the player is, as the text of a file: the hero in play, or the last save on the title screen and in test runs.

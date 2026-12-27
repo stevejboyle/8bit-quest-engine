@@ -1,0 +1,74 @@
+{
+ "version": 1,
+ "at": {
+  "map": "hollow",
+  "rx": 1,
+  "ry": 1,
+  "x": 7,
+  "y": 2,
+  "dir": "up"
+ },
+ "checkpoint": {
+  "map": "hollow",
+  "rx": 0,
+  "ry": 1,
+  "x": 7,
+  "y": 8,
+  "dir": "up"
+ },
+ "entrance": {
+  "map": "hollow",
+  "rx": 0,
+  "ry": 1,
+  "x": 7,
+  "y": 8,
+  "dir": "up"
+ },
+ "hp": 6,
+ "maxHp": 6,
+ "coins": 0,
+ "items": {
+  "sword": 1,
+  "gatekey": 1,
+  "bombs": 6
+ },
+ "equipped": "bombs",
+ "flags": {
+  "homes/0,0/0/looted": true,
+  "got/sword": true,
+  "overworld/0,1/event0": true,
+  "overworld/0,1/clear": true,
+  "overworld/0,1/keychest/looted": true,
+  "got/gatekey": true,
+  "overworld/1,0/0/gone": true,
+  "hollow/0,1/clear": true,
+  "hollow/0,1/bombchest/looted": true,
+  "got/bombs": true,
+  "hollow/2,0/switch": true,
+  "hollow/2,0/vaultkey/looted": true,
+  "got/smallkey": true,
+  "hollow/1,1/0/gone": true
+ },
+ "vars": {},
+ "seen": {
+  "homes/0,0": true,
+  "overworld/0,1": true,
+  "overworld/1,0": true,
+  "hollow/0,1": true,
+  "hollow/2,0": true,
+  "hollow/1,1": true
+ },
+ "frames": 70,
+ "keyring": {
+  "": 0
+ },
+ "dungeon": "",
+ "charts": {},
+ "limits": {},
+ "jinxed": false,
+ "terrain": {},
+ "skies": {},
+ "journal": {},
+ "clues": {},
+ "seed": 1
+}

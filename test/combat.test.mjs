@@ -68,7 +68,7 @@ for (const first of ['before', 'after']) test(`an enemy frozen just ${first} a b
   await t.steps(1); stab(t, foe); assert.equal(foe.hp, 1);
   await t.steps(120); stab(t, foe); assert.ok(foe.dead);
   await t.steps(2);
-  assert.ok(t.w.flag('cells/0,0/clear') && t.actor('shutter').done);
+  assert.ok(t.w.flag('@cell/clear') && t.actor('shutter').done);
 });
 
 test('frozen enemies and their shots stay put and do no harm', async () => {
@@ -145,7 +145,7 @@ test('the hero still falls when nothing was won', async () => {
   t.shot(); await t.steps(1, false);
   assert.ok(t.w.busy); // falling already
   await t.quiet();
-  assert.deepEqual([t.w.state.hp, t.w.flag('hollow/1,0/clear'), king.dead], [6, false, undefined]);
+  assert.deepEqual([t.w.state.hp, t.w.flag('@throne/clear'), king.dead], [6, false, undefined]);
 });
 
 test('a hurt in a defeat script can\'t bring back a hero who has none left', async () => {
@@ -174,7 +174,33 @@ for (const [way, x, y] of [['over the edge', 250, 100], ['through a warp', 128, 
   foe.hp = 1; t.beam(foe);
   [t.w.player.x, t.w.player.y] = [x, y];
   await t.quiet();
-  assert.deepEqual([t.w.room.id, t.w.flag('cells/0,0/prize')], ['nook', true]);
+  assert.deepEqual([t.w.room.id, t.w.flag('@cell/prize')], ['nook', true]);
   await t.goTo('cell', 12, 8);
   assert.equal(t.treasures(), 'prize');
+});
+
+// ---- time stopped while an enemy is out of reach ----
+const { behaviors } = await import('../engine/behaviors.js');
+test('every kind of enemy that can be beaten still can be once time has stopped, whatever it was doing', async () => {
+  const { game } = compile(workshop);
+  const kinds = Object.entries(game.enemies).filter(([, d]) => !d.invincible && !behaviors[d.behavior].invincible && ['burrow', 'surface', 'teleport', 'lurk', 'jump', 'leap', 'spin', 'turret', 'pace', 'hop'].includes(d.behavior));
+  assert.ok(kinds.length > 12);
+  for (const [name, def] of kinds) for (const after of [0, 47, 130]) {
+    const t = fight(workshop, def.behavior === 'surface' ? 'pond' : 'garden', 3, 5), { w } = t;
+    w.actors = w.actors.filter((a) => !a.enemy);
+    const foe = w.spawn({ type: `enemy:${name}`, x: 7, y: 5 });
+    w.state.hp = w.state.maxHp = 1000; w.load = () => {}; // whatever it does before, it mustn't end the fight
+    await t.steps(after);
+    w.collect('clock');
+    const hp = w.state.hp, shots = w.actors.filter((a) => a.type === 'shot').length;
+    // A hand only comes out of the wall for someone close to it.
+    w.player.x = 24; w.player.y = 80;
+    await t.steps(900);
+    const label = `${name}, ${def.behavior}, stopped after ${after}`;
+    assert.ok(!foe.hidden && !(foe.z > 6) && !foe.guard?.(w), label);
+    assert.deepEqual([w.state.hp, w.actors.filter((a) => a.type === 'shot').length], [hp, shots], label);
+    const was = [foe.x, foe.y];
+    await t.steps(60);
+    assert.deepEqual([foe.x, foe.y], was, label);
+  }
 });

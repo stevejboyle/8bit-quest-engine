@@ -3,6 +3,7 @@ import { W, H } from './gfx.js';
 import { Menu, wrap } from './ui.js';
 import { World } from './world.js';
 import { newState, SaveSlot, keysHeld } from './state.js';
+import { roomKey } from './saves.js';
 import { floors, chartOf, drawChart } from './chart.js';
 import { pagesOf, drawPages } from './journal.js';
 import { evidencePages, hasEvidence } from './evidence.js';
@@ -79,7 +80,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
     rows.forEach((r, ry) => r.forEach((id, rx) => {
       if (!id) return;
       const here = rx === w.rx && ry === w.ry, chart = s.charts[s.dungeon] || {};
-      if (here || s.seen[`${w.mapId}/${rx},${ry}`]) g.rect(mx + rx * cw, my + ry * ch, cw - 1, ch - 1, here ? 0x2a : 0x00);
+      if (here || s.seen[roomKey(id)]) g.rect(mx + rx * cw, my + ry * ch, cw - 1, ch - 1, here ? 0x2a : 0x00);
       // In a dungeon, rooms nobody has seen stay off the chart until the map turns up.
       else if (chart.map) g.rect(mx + rx * cw, my + ry * ch, cw - 1, ch - 1, 0x02);
       else if (!w.map.dungeon) g.rect(mx + rx * cw + (cw >> 1) - 1, my + ry * ch + (ch >> 1) - 1, 2, 2, 0x2d);
@@ -205,8 +206,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
           e.transition(() => {
             if (!load) return void game.newGame();
             saved = slot.read() || saved; // it may have been brought up to date from another device
-            // A changed script may have moved things, so fall back to the start if the saved spot is gone.
-            try { game.play(saved); } catch { game.play({ ...saved, at: game.start(), checkpoint: game.start(), entrance: game.start() }); }
+            game.play(saved);
           });
         };
         const pick = (i) => {

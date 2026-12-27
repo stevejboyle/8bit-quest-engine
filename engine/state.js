@@ -6,12 +6,13 @@ export const SAVE_VERSION = 1;
 // `clock` is added by a game that has one. `skies` is the weather scripts have set, by map, and `seed` picks the rest.
 // `journal` is what the hero has been asked to do. See journal.js.
 // `clues` is the evidence found so far. See evidence.js. `countdown` is there only while one runs. See countdown.js.
+// `named` says that rooms and things are noted by name. See saves.js.
 // hp counts half hearts.
 export function newState(start) {
   return {
     version: SAVE_VERSION, at: { ...start }, checkpoint: { ...start }, entrance: { ...start },
     hp: 6, maxHp: 6, coins: 0, items: {}, equipped: null, flags: {}, vars: {}, seen: {}, frames: 0,
-    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false, terrain: {}, skies: {}, journal: {}, clues: {}, seed: Math.floor(Math.random() * 1e9),
+    keyring: {}, dungeon: '', charts: {}, limits: {}, jinxed: false, terrain: {}, skies: {}, journal: {}, clues: {}, seed: Math.floor(Math.random() * 1e9), named: true,
   };
 }
 
@@ -20,6 +21,7 @@ export function upgrade(saved) {
   const s = { ...newState(saved.at), ...saved };
   if (saved.keys) s.keyring = { '': saved.keys, ...s.keyring };
   delete s.keys;
+  if (!saved.named) delete s.named;
   if (!saved.entrance) s.entrance = { ...s.checkpoint };
   return s;
 }

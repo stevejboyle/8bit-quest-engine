@@ -2,6 +2,7 @@
 // The room editor is built on this. Every change takes { name: text } and returns a new one.
 import { parseTree } from './parse.js';
 import { compile } from './compile.js';
+import { keeps } from '../engine/saves.js';
 
 export const COLS = 16, ROWS = 12;
 // Lines in a room that stand somewhere. `on` counts only as `on step`.
@@ -113,9 +114,17 @@ export function flood(art, x, y) {
 // ---- what stands in a room ----
 const thingAt = (room, line) => { const t = room.things.find((o) => o.line === line); if (!t) throw new Error('That line has moved. Pick it again.'); return t; };
 
+// Saves know a chest or door with no id by where it stands. Before one moves, this makes that its id, so they still do.
+function keepName(files, room, node, spot) {
+  const kind = kindOf(node), has = (key) => node.tokens.find((t) => t.key === key)?.value;
+  if (has('id') || !keeps({ type: kind, once: node.tokens.some((t) => t.word === 'once'), carries: has('carries') })) return '';
+  const name = `${kind}_${spot.x.word}_${spot.y.word}`;
+  return ` id=${room.node.children.some((n) => n.tokens.some((t) => t.key === 'id' && t.value === name)) ? freshId(files, kind) : name}`;
+}
+
 export function move(files, id, line, x, y) {
   const room = find(files, id), { node } = thingAt(room, line), spot = spotOf(node);
-  const text = node.text.slice(0, spot.x.from) + x + node.text.slice(spot.x.end, spot.y.from) + y + node.text.slice(spot.y.end);
+  const text = node.text.slice(0, spot.x.from) + x + node.text.slice(spot.x.end, spot.y.from) + y + keepName(files, room, node, spot) + node.text.slice(spot.y.end);
   return rewrite(files, id, line, text);
 }
 export function rewrite(files, id, line, text) {
