@@ -1,14 +1,17 @@
 // A player's progress as a file for someone else to read: a summary in plain words, then the whole save.
 // It only tells what the player has already met, so the summary spoils no story for them.
 import { entries } from './journal.js';
+import { fit, roomKey } from './saves.js';
 import { VERSION } from '../quest/version.js';
 
 function summary(game, s) {
+  // Only for counting, so that the save goes out just as it is.
+  s = structuredClone(s); fit(game, s);
   const map = game.maps[s.at.map], rooms = {};
   // Maps can share a name, such as the insides of houses, and are then counted together.
-  for (const [id, m] of Object.entries(game.maps)) {
+  for (const m of Object.values(game.maps)) {
     const count = rooms[m.label] ||= { seen: 0, all: 0 };
-    m.rooms.forEach((row, ry) => row.forEach((room, rx) => { if (room) { count.all++; count.seen += !!s.seen[`${id}/${rx},${ry}`]; } }));
+    m.rooms.forEach((row) => row.forEach((room) => { if (room) { count.all++; count.seen += !!s.seen[roomKey(room)]; } }));
   }
   return {
     place: map?.label || s.at.map, room: map?.rooms[s.at.ry]?.[s.at.rx] || null,

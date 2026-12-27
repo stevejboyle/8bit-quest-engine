@@ -292,7 +292,7 @@ export const behaviors = {
         if (k >= 1) {
           this.air = null; this.z = 0; w.shake = 10; w.sfx('thud');
           this.rest = this.t + (this.angry ? 42 : 70);
-          if (this.angry) for (const s of [-0.4, 0, 0.4]) {
+          if (this.angry && !w.freeze) for (const s of [-0.4, 0, 0.4]) {
             const a = Math.atan2(w.player.y - this.y - 6, w.player.x - this.x - 8) + s;
             w.spawn({ type: 'shot', px: this.x + 8, py: this.y + 8, vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 1.6 });
           }

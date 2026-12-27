@@ -114,7 +114,7 @@ The dim strips round the edge are the rooms next door, to help you line up the w
 
 A change that would stop the game from loading, such as a wall where a stairway arrives, is turned down with the reason. In a room made with `like=`, painting adds `put` lines. Painting a layout changes every room that copies it.
 
-What people say, events and new maps are still written in the script. A map grows to the right and down with **+**. To add rooms above or to the left, edit its `row` lines, but do it before anyone has progress worth keeping, because saves remember rooms by their place on the map.
+What people say, events and new maps are still written in the script. A map grows to the right and down with **+**. To add rooms above or to the left, edit its `row` lines.
 
 ## Rooms and maps
 
@@ -179,6 +179,23 @@ room woods maze=left,left,right exit=up      // loops until the hero goes left, 
 
 In a maze, going `exit=` always leads out. The last turn and the exit both need a room on that side.
 
+### Changing a game people have started
+
+You can change a game after people have saves in it. A save remembers things by name, not by their order in the script:
+
+| What | Is remembered by | So |
+|---|---|---|
+| A room | Its name | Redraw the map as you like, but don't rename the room |
+| A chest, treasure, lock, crack, bush, `sale ... once`, or what an enemy `carries` | Its `id=` | Move it, or change what's in it. The old id on a new chest means it's already open |
+| One of those with no id | Its kind and place, such as `chest_5_6` | Other lines can come and go around it. To move it, first give it that name: `id=chest_5_6`. The room editor does this for you |
+| An event with `once` | Its `on` line | Change what happens under it. If you change the line itself, it happens again |
+
+`npm run check` warns about two things in a room that a save couldn't tell apart.
+
+**Where a save picks up.** However it was made, a saved game carries on from where the hero came into the room. There are two exceptions. A `checkpoint` in the room counts from then on, and so does the spot where the hero steps off a raft, because nobody can come back halfway across. If something now stands there, they step to the nearest open tile. If the room is gone, they wake at their last checkpoint, or at the start, with everything they had.
+
+Saves from before engine 0.2.3 went by place and order. They're brought up to date when they're opened, by the script as it is at that moment. So **open old saves in the new engine and save again before changing the script**. Anything already changed since the save was made can't be worked out. What clearly doesn't fit is left alone, so a chest may be full again, and the browser's console lists it.
+
 ### Jumping about while testing
 
 ```
@@ -213,7 +230,7 @@ In developer mode, the title screen has "Jump to..." and pressing Down on the pa
 
 Any of these can also take:
 
-- `id=NAME`, to name it for `walk`, `face` and `remove`. Give chests and doors an id too (the room editor does): saves remember them by it, so you can reorder the room later without upsetting old saves.
+- `id=NAME`, to name it for `walk`, `face` and `remove`. Give chests and doors an id too (the room editor does), so you can move them later without upsetting [old saves](#changing-a-game-people-have-started).
 - `sprite=` and `palette=`, to change how it looks. A `sign` with `sprite=lamp` is a lamp the hero can use.
 - `appears=clear`, to stay hidden until an event.
 - `fires=NAME` on a `bush`, `crack`, `block` or `lock`, to send that event when it's burned, blown open, pushed or unlocked. This is how you hide a stairway: `bush 12 3 fires=found`, then `stairs 12 3 -> cellar 7 9 up appears=found`.
@@ -523,7 +540,7 @@ item tonic "Red Tonic" sprite=potion palette=potion
 
 `use=` says how it works. Leave it out for a keepsake. The item named by `weapon=` in the game block is swung with A.
 
-**Picked up:** `coins`, `key` (small key), `heart` (one more heart for good), `heal`, `freeze` (every enemy in the room stands still), `map` and `compass` (for the dungeon they're found in).
+**Picked up:** `coins`, `key` (small key), `heart` (one more heart for good), `heal`, `freeze` (every enemy in the room stands still. One that's out of sight, in the air or shut stops as soon as it can be hit), `map` and `compass` (for the dungeon they're found in).
 
 Add `follows=NAME` and the item walks behind the hero on foot, using the sprites `NAME1` and `NAME2`, drawn facing right. Several can follow in a line.
 

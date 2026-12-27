@@ -1,13 +1,13 @@
 // The map page of the pause screen: every room of this map or dungeon, how they join, and what is known about them.
 
+import { roomKey } from './saves.js';
+
 // The maps that belong together and that the hero knows of: a dungeon's floors, or just this map.
 export function floors(w) {
   if (!w.map.dungeon) return [w.map];
   const chart = w.state.charts[w.map.dungeon] || {};
-  return Object.values(w.game.maps).filter((m) => m.dungeon === w.map.dungeon && (m === w.map || chart.map || m.rooms.some((r, ry) => r.some((id, rx) => id && w.state.seen[`${m.id}/${rx},${ry}`]))));
+  return Object.values(w.game.maps).filter((m) => m.dungeon === w.map.dungeon && (m === w.map || chart.map || m.rooms.some((r) => r.some((id) => id && w.state.seen[roomKey(id)]))));
 }
-
-const key = (map, rx, ry) => `${map.id}/${rx},${ry}`;
 
 // How two neighbours join: 'open', 'lock', or '' if the hero can't tell. Weak and false walls stay secret.
 function join(w, map, a, b, down) {
@@ -15,7 +15,7 @@ function join(w, map, a, b, down) {
   for (let i = 0; i < (down ? 16 : 12); i++) {
     const at = down ? [[i, 11], [i, 0]] : [[15, i], [0, i]];
     if (at.some(([x, y], n) => w.game.tiles[art[n][y][x]].solid)) continue;
-    const bars = [a, b].flatMap((r, n) => r.room.actors.filter((s, k) => ['lock', 'crack', 'falsewall', 'bush'].includes(s.type) && s.y === at[n][1] && (s.x === at[n][0] || (s.wide && s.x + 1 === at[n][0])) && !w.flag(`${key(map, r.rx, r.ry)}/${s.id || k}/gone`)));
+    const bars = [a, b].flatMap((r, n) => r.room.actors.filter((s) => ['lock', 'crack', 'falsewall', 'bush'].includes(s.type) && s.y === at[n][1] && (s.x === at[n][0] || (s.wide && s.x + 1 === at[n][0])) && !w.flag(`${roomKey(r.room.id)}/${s.mark}/gone`)));
     cells.push(!bars.length ? 'open' : bars.every((s) => s.type === 'lock') ? 'lock' : '');
   }
   return cells.includes('open') ? 'open' : cells.includes('lock') ? 'lock' : '';
@@ -26,7 +26,7 @@ export function chartOf(w, map) {
   const known = w.state.charts[map.dungeon] || {}, rooms = [], links = [];
   map.rooms.forEach((row, ry) => row.forEach((id, rx) => {
     if (!id) return;
-    const room = w.game.rooms[id], k = key(map, rx, ry), seen = !!w.state.seen[k];
+    const room = w.game.rooms[id], k = roomKey(id), seen = !!w.state.seen[k];
     const stairs = seen && (room.warps.length > 0 || room.actors.some((s) => s.type === 'stairs' && (!s.appears || w.flag(`${k}/${s.appears}`)) && (!s.when || s.when(w.state))));
     rooms.push({ rx, ry, room, seen, shown: seen || !!(map.dungeon && known.map), stairs, goal: !!known.compass && id === map.goal });
   }));
