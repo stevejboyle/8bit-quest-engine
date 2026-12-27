@@ -23,13 +23,19 @@ async function pipe(bytes, stream, max = Infinity) {
   return new Uint8Array(await new Blob(out).arrayBuffer());
 }
 
-// Unpacks one file. Node before 20.12 has no such stream, but does have its own zlib, which a browser never asks for.
+// Node before 20.12 can't stream a zip's kind of compression, but has its own zlib. A browser never asks for that.
+const zlib = () => { const name = 'node:zlib'; return globalThis.process?.versions?.node ? import(name) : null; };
+async function deflate(raw) {
+  let stream;
+  try { stream = new CompressionStream('deflate-raw'); } catch (e) { const z = await zlib(); if (!z) throw e; return new Uint8Array(z.deflateRawSync(raw)); }
+  return pipe(raw, stream);
+}
 async function inflate(data, size) {
   let stream;
   try { stream = new DecompressionStream('deflate-raw'); } catch (e) {
-    if (!globalThis.process?.versions?.node) throw e;
-    const zlib = 'node:zlib', { inflateRawSync } = await import(zlib);
-    try { return new Uint8Array(inflateRawSync(data, { maxOutputLength: Math.max(1, size) })); } catch (x) { throw x.code === 'ERR_BUFFER_TOO_LARGE' ? tooLarge() : x; }
+    const z = await zlib();
+    if (!z) throw e;
+    try { return new Uint8Array(z.inflateRawSync(data, { maxOutputLength: Math.max(1, size) })); } catch (x) { throw x.code === 'ERR_BUFFER_TOO_LARGE' ? tooLarge() : x; }
   }
   return pipe(data, stream, size);
 }
@@ -47,7 +53,7 @@ export async function writePack(files, date = new Date()) {
   for (const [name, text] of Object.entries(files)) {
     const title = enc.encode(name), raw = enc.encode(text);
     let data = raw, method = 0;
-    try { data = await pipe(raw, new CompressionStream('deflate-raw')); method = 8; } catch { /* an old browser: store it as it is */ }
+    try { data = await deflate(raw); method = 8; } catch { /* an old browser: store it as it is */ }
     // The fields that the file's own header and the index at the end have in common.
     const common = (v, o) => {
       v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 4, method, true); v.setUint16(o + 6, time, true); v.setUint16(o + 8, day, true);
