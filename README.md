@@ -25,6 +25,27 @@ npm run build -- workshop    # writes dist/workshop.html
 
 Arrows or WASD move, Z or Space is A (sword, talk, open), X is B (use item), and Enter pauses. While paused you can pick an item, see the map and save. A game with `autosave` in its script also saves by itself on entering each room. Gamepads and touch screens work too.
 
+## Run it on a server
+
+`npm start` answers only the computer it runs on. To keep it running on a Linux machine with systemd and open it from the rest of your network, install Git and Node 18 or newer there. On Ubuntu 24.04 or newer, the first line below does that. Ubuntu 22.04's own Node is too old, so get a newer one from [NodeSource](https://github.com/nodesource/distributions), not nvm, which a service can't see.
+
+```
+sudo apt install git nodejs
+sudo git clone https://github.com/stevejboyle/8bit-quest-engine /opt/8bit-quest-engine
+sudo cp /opt/8bit-quest-engine/deploy/8bit-quest.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now 8bit-quest
+```
+
+Then open `http://ADDRESS-OF-THE-SERVER:8080`. It starts at boot and restarts if it crashes. To change the port, run `sudo systemctl edit 8bit-quest`, add `[Service]` and `Environment=PORT=9000`, and restart it.
+
+- **Is it up?** `systemctl status 8bit-quest`, and `journalctl -u 8bit-quest` for its log.
+- **Can't reach it from another machine?** If the firewall is on, `sudo ufw allow 8080/tcp`.
+- **Update:** `sudo git -C /opt/8bit-quest-engine pull`, then `sudo systemctl restart 8bit-quest`.
+- **Remove:** `sudo systemctl disable --now 8bit-quest`, then delete the two paths above.
+
+There is no password or encryption, so keep it on a network you trust. The server only hands out the files: each game runs in the player's browser, and saves stay there too.
+
 ## God mode
 
 For testing. If a cartridge won't behave, take it out, blow on it, and put it back. On the title screen or the pause screen, press:

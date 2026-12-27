@@ -1,0 +1,23 @@
+# Keeps the engine's web server running. The README has the steps.
+[Unit]
+Description=8-bit quest engine web server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/8bit-quest-engine
+Environment=HOST=0.0.0.0 PORT=8080
+ExecStart=/usr/bin/env node scripts/serve.mjs
+Restart=on-failure
+RestartSec=2
+
+# A throwaway user that can read the files but change nothing.
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
