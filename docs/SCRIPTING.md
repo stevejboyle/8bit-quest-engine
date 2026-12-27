@@ -253,7 +253,20 @@ Any of these can also take:
 
 `clear`, `switch` and your own signals fire once for each room and are remembered. If something in the room waits on `clear`, its enemies stay gone afterwards.
 
-A win always counts. If the hero falls, or leaves the room, in the same instant as the last enemy, that enemy's `on defeat` and the room's `on clear` run first.
+#### When something gets in the way
+
+Scripts run one at a time, in the order things happened. A script never starts in the middle of another.
+
+| Script | If the hero falls, warps or is carried off first |
+|---|---|
+| `on clear`, `on switch` and your own signals | Always run, before the hero leaves. They happen only once, so a prize can depend on them |
+| `on defeat` and `on beaten`, and what comes with a chest, a treasure or something bought | The same |
+| `on enter`, `on step`, `on flute`, `on loop`, and those for the time and weather | Dropped if the hero leaves before they start. They come round again, and `once` isn't used up |
+
+- A `warp` ends its own script, so put prizes above it. A signal sent just before a `warp` is still answered first.
+- `finish` ends the game there and then. Nothing else runs.
+- A countdown that runs out in a `code` or `terminal` skips the rest of that script for good, even in an event that happens once. Where a countdown may be running, ask for codes in something the player can use again, such as an `npc` or a `sign`.
+- `save` waits until the script and any others in line are over. So nobody can come back to half a scene, however they close the page. Autosave does the same.
 
 ## Time and weather
 
@@ -512,7 +525,7 @@ Conditions can use `has ITEM`, `count ITEM`, `full ITEM` (no room for more), `co
 | `code`, `terminal`, `clue` and `countdown` | See [Codes, terminals, evidence and countdowns](#codes-terminals-evidence-and-countdowns) |
 | `signal prize` | Fires your own event in this room |
 | `warp ROOM X Y up` | Moves the hero. The script ends there |
-| `save` | Saves the game |
+| `save` | Saves the game, [once the script is over](#when-something-gets-in-the-way) |
 | `equip bow` | Puts an item in the hero's hand, ready for B |
 | `finish "Words" "More words"` | Ends the game and shows the closing screen |
 

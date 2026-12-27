@@ -9,6 +9,7 @@ import './actors.js';
 import { Player } from './player.js';
 import { addItem, addKeys, heal } from './state.js';
 import { fit, roomKey } from './saves.js';
+import * as events from './events.js';
 import { darken } from './dark.js';
 import { Pets } from './pets.js';
 import { drawFog, drawFalling, tint, blend, sinceFlash } from './weather.js';
@@ -30,6 +31,8 @@ export class World {
     this.ui = new UI(engine);
     this.busy = false;     // true while a script is running, so nobody moves
     this.cut = false;      // true if a countdown ran out in the middle of that script, so it ends there
+    this.telling = false;  // true while that script is a story, not a fade
+    this.saving = this.autosaving = false; // a save that waits for a script to end
     this.shake = 0;
     this.fallen = {};      // beaten enemies, by room. They stay down for a while
     this.trail = [];       // rooms visited, latest first
@@ -100,7 +103,7 @@ export class World {
     // Do not re-trigger a warp the player is already standing on.
     this.warpArmed = !this.warpUnderPlayer();
     // Before the room's own scripts start, so a save never catches one halfway through.
-    if (this.game.autosave && this.state.frames) this.game.save?.(this);
+    events.autosave(this);
     this.trigger('enter');
   }
 
@@ -215,30 +218,13 @@ export class World {
     return top;
   }
 
-  // Lines up the room's scripts for an event. They run once the hero is free to act.
-  trigger(event, test = () => true) {
-    (this.room.events || []).forEach((ev) => {
-      const id = `${this.roomKey}/${ev.mark}`;
-      if (ev.on !== event || !test(ev) || (ev.once && this.flag(id)) || (ev.when && !ev.when(this.state))) return;
-      this.queue.push(async () => { if (ev.once) this.setFlag(id); await ev.script(this); });
-    });
-  }
+  // Lines up the room's scripts for an event. They run once the hero is free to act. See events.js.
+  trigger(event, test) { events.trigger(this, event, test); }
+  // Something happened in this room, such as 'clear' or 'switch', and is remembered.
+  emit(event) { events.emit(this, event); }
 
   flag(k) { return !!this.state.flags[k]; }
   setFlag(k, v = true) { if (v) this.state.flags[k] = true; else delete this.state.flags[k]; }
-
-  // Something happened in this room ('clear' or 'switch'). Hidden things appear and shutters open.
-  emit(event) {
-    if (this.flag(`${this.roomKey}/${event}`)) return;
-    this.setFlag(`${this.roomKey}/${event}`);
-    const show = this.pending.filter((s) => s.appears === event);
-    this.pending = this.pending.filter((s) => s.appears !== event);
-    show.forEach((s) => { const a = this.spawn(s); this.spawn({ type: 'puff', px: a.x, py: a.y }); });
-    let opened = false;
-    for (const a of this.actors) if (a.opens === event) { a.open?.(this); opened = true; }
-    if (show.length || opened) this.sfx('secret');
-    this.trigger(event);
-  }
 
   // Specs give a tile (x, y), or exact pixels (px, py).
   spawn(spec) {
@@ -368,13 +354,8 @@ export class World {
   }
 
   // ---- scripts ----
-  // Runs an async script with the world paused.
-  async run(script) {
-    if (this.busy) return;
-    this.busy = true;
-    this.ui.top = this.player.y > RH / 2 - 8;
-    try { await script(this); } finally { this.busy = false; this.cut = false; }
-  }
+  // Runs an async script with the world paused, or lines it up if one is running.
+  run(script) { return events.run(this, script, RH / 2 - 8); }
 
   say(text, name) { return this.ui.say(text, { name }); }
   ask(text, options, name) { return this.ui.ask(text, options, { name }); }
@@ -451,7 +432,7 @@ export class World {
     if (this.shake) this.shake--;
     if (this.slide) { if (++this.slide.n >= SLIDE) this.slide = null; return; }
     if (this.busy) return;
-    if (this.queue.length) { this.run(this.queue.shift()); return; }
+    if (events.next(this)) return;
     if (this.state.hp <= 0) { this.fall(); return; }
     this.state.frames++;
     this.notices.update(this);
@@ -504,11 +485,8 @@ export class World {
     if (harmful && a.enemy && !a.hidden && !a.stun && !a.dead && a.z < 8 && overlap(this.box(a), this.box(this.player))) a.contact(this);
   }
 
-  async warp(to, sound) {
-    this.busy = true;
-    this.sfx(sound || 'stairs');
-    await this.engine.transition(() => this.load(to));
-    this.busy = false;
+  warp(to, sound) {
+    return events.leave(this, () => this.load(to), () => this.sfx(sound || 'stairs'));
   }
 
   checkEdges() {
@@ -543,13 +521,7 @@ export class World {
   }
 
   // Something seized the hero and carries them back to where they came into this place.
-  async carryOff() {
-    if (this.busy) return;
-    this.busy = true;
-    this.sfx('fall');
-    await this.engine.transition(() => this.load(this.state.entrance));
-    this.busy = false;
-  }
+  carryOff() { return events.leave(this, () => this.load(this.state.entrance), () => this.sfx('fall')); }
 
   async fall() {
     this.busy = true;

@@ -24,6 +24,12 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Stopwatch | A stopped enemy can't be beaten (0.2.2) | `stopwatch: an enemy stopped just after a blow can still be beaten`, `every kind of enemy that can be beaten still can be once time has stopped, whatever it was doing` |
 | Winning | The prize is lost by falling in the same step (0.2.2) | `winning: the prize is there even if the hero falls in the same step` |
 | Winning | The prize is lost by leaving in the same step (0.2.2) | `winning: the prize is there even if the hero leaves in the same step` |
+| Scripts | A warp, stairs or being carried off drops a prize that was won | `interrupted: a signal\'s prize is given before the script that sent it warps away`, ` at the moment the last enemy falls doesn't cost its prize`, `interrupted: a treasure lying on the stairs is taken before they lead away` |
+| Scripts | Two things at once, and one is lost | `interrupted: two treasures touched at once are both taken` |
+| Scripts | A one-time event answers twice | `interrupted: a plate pressed again, or left and come back to, answers only once` |
+| Countdowns | Run out in the middle of talk, or cost a prize | `interrupted: a countdown holds while someone talks, and its scene waits its turn`, `interrupted: running out of time in the same step as the last blow still gives the prize` |
+| Starting over | The old game acts on the new one, or the screen stays dark | `the old game can't reach into the new one`, `a fade always ends, even if what it was for goes wrong` |
+| Saves | Closing the page in the middle of a scene loses or repeats part of it | `closing the page: a script that saves halfway never loses its later lines, or repeats its earlier ones`, `closing the page: with autosave on, a scene that goes on in another room is never cut short` |
 | Saves | Chests refill or doors shut when a script changes | `a save from 0.2.1 survives ` |
 | Whole game | Something along the way can't be done | `Lantern Hollow can be finished: the dungeon, its puzzle and its king, then a reload, the treasures and the ending`, `Lantern Hollow can be finished with seed ` |
 | Whole game | Something breaks when played in an unexpected way | `random buttons do no harm in ` |
@@ -31,4 +37,4 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Chance | A normal game always goes the same way | `chance: without a seed it is left to the browser` |
 | Replays | A change goes unnoticed, or is blamed on the wrong step | `replay: names the first step that goes another way, and what is different there` |
 
-Not covered by playing: rafts, ladders, mazes, time and weather, codes, terminals and countdowns. The random buttons reach some of those, and `quest.test.mjs` tests parts of them directly.
+Not covered by playing: rafts, ladders, mazes, time and weather, codes and terminals. The random buttons reach some of those, and `quest.test.mjs` tests parts of them directly.

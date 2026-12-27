@@ -24,14 +24,19 @@ export class Engine {
 
   push(scene) { this.scenes.push(scene); scene.enter?.(this); return scene; }
   remove(scene) { this.scenes = this.scenes.filter((s) => s !== scene); }
-  replaceAll(scene) { this.scenes = []; this.push(scene); }
+  // Starts over with one scene. Whatever the old ones were waiting for never comes, so none of them can still act on the new one.
+  // Inside a fade's `middle` the screen is dark, and that same fade goes on to show the new scene.
+  replaceAll(scene) {
+    this.scenes = []; this.waits = [];
+    if (this.fading) { this.fading = null; this.fadeLevel = 0; }
+    this.push(scene);
+  }
   get top() { return this.scenes[this.scenes.length - 1]; }
 
   // Fades to black, runs `middle` while the screen is dark, then fades back in.
   async transition(middle, frames = 16) {
     await this.fadeTo(1, frames);
-    await middle();
-    await this.fadeTo(0, frames);
+    try { await middle(); } finally { await this.fadeTo(0, frames); }
   }
   fadeTo(target, frames) {
     return new Promise((done) => { this.fading = { from: this.fadeLevel, target, frames, n: 0, done }; });

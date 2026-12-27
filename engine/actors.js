@@ -247,7 +247,7 @@ defineActor('stairs', {
     const b = w.box(w.player), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const on = cx >= this.x && cx < this.x + 16 && cy >= this.y && cy < this.y + 16;
     if (!on) { this.armed = this.armed || !overlap(w.box(this), b); return; }
-    if (this.armed) { this.armed = false; w.warp(this.to()); }
+    if (this.armed && !w.busy) { this.armed = false; w.warp(this.to()); }
   },
   draw(g, w) { still(this, g, w); },
 });

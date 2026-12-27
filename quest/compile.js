@@ -11,6 +11,7 @@ import { DIRS } from '../engine/input.js';
 import { tools } from '../engine/tools.js';
 import { WEATHERS } from '../engine/sky.js';
 import { nameAll } from '../engine/saves.js';
+import { must } from '../engine/events.js';
 import { NOTE_WIDTH, TITLE_WIDTH } from '../engine/journal.js';
 import { CLUE_LINES } from '../engine/evidence.js';
 import { HEADING_WIDTH } from '../engine/terminal.js';
@@ -413,8 +414,8 @@ export function compile(files) {
       if (when !== 'defeat' && when !== 'beaten') fail(c, 'An enemy only has: on defeat, and on beaten if it has a finisher=');
       if (when === 'beaten' && !def.finisher) fail(c, '"on beaten" is for an enemy that gets back up, so it needs finisher=.');
       const script = compileBlock(c.children, ctx);
-      if (when === 'beaten') { def.onBeaten = function (w) { w.queue.push(() => script(w, this)); }; return; }
-      def.onDefeat = function (w) { w.queue.push(() => script(w, this)); };
+      if (when === 'beaten') { def.onBeaten = function (w) { w.queue.push(must(() => script(w, this))); }; return; }
+      def.onDefeat = function (w) { w.queue.push(must(() => script(w, this))); };
     } });
     game.enemies[id] = def;
   });
