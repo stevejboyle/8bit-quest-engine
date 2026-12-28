@@ -206,3 +206,21 @@ test('every kind of enemy that can be beaten still can be once time has stopped,
     assert.deepEqual([foe.x, foe.y], was, label);
   }
 });
+
+// ---- enemies that spin ----
+// The first rest once lasted for good, so it sat there waiting to be hit.
+test('an enemy that spins rests now and then, and always takes off again', async () => {
+  const t = fight(workshop, 'garden', 3, 5), { w } = t;
+  w.actors = w.actors.filter((a) => !a.enemy);
+  const foe = w.spawn({ type: 'enemy:petals', x: 7, y: 5 });
+  w.state.hp = w.state.maxHp = 1000;
+  let rests = 0, still = 0, longest = 0;
+  for (let i = 0; i < 7200; i++) {
+    const was = foe.resting;
+    await t.steps(1);
+    if (foe.resting && !was) rests++;
+    still = foe.resting ? still + 1 : 0; longest = Math.max(longest, still);
+  }
+  assert.ok(rests > 5, `it rested ${rests} times in two minutes`);
+  assert.ok(longest > 60 && longest <= 100, `its longest rest was ${longest} steps`);
+});

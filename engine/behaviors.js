@@ -211,7 +211,11 @@ export const behaviors = {
 
   // Safe from harm while it whirls about. Strike when it lands to rest.
   spin: {
-    update(w) { behaviors.fly.update.call(this, w); if (this.resting && this.until - this.t > 39) this.until = this.t + 90; },
+    update(w) {
+      const was = this.resting;
+      behaviors.fly.update.call(this, w);
+      if (this.resting && !was) this.until = this.t + 90; // longer than one that only flies, but not for good
+    },
     guard() { return !this.resting; },
     draw(g) { g.sprite(this.sprites[this.resting ? 0 : (this.t >> 2) % this.sprites.length], this.pal, this.x, this.y); },
   },
