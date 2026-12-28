@@ -73,13 +73,13 @@ export function addShelf(page) {
     return true;
   }
 
-  // Another device got further, or at least elsewhere, in the game being played. Only the player can say which to keep.
+  // The server has progress in the game being played that this browser doesn't carry on from. Mostly another device got ahead. Only the player can say which to keep.
   async function settle() {
     const g = page.current(), other = g && sync.conflict(g.id);
     if (!other || answer) return;
     const mine = page.running() || library.progress(g.id);
-    const asked = askAlone(`${sync.player}, you also played ${g.id} on another device. Which progress do you want to carry on from? The other one will be replaced.`,
-      [[`The other device: ${minutes(other).toLowerCase()}`, 'theirs'], [`This one: ${minutes(mine).toLowerCase()}`, 'mine']]);
+    const asked = askAlone(`${sync.player}, the server has other progress in ${g.id}, most likely from another device. Which progress do you want to carry on from? The other one will be replaced.`,
+      [[`The one on the server: ${minutes(other).toLowerCase()}`, 'theirs'], [`The one here: ${minutes(mine).toLowerCase()}`, 'mine']]);
     question.focus(); // this can come up mid-fight, so a button that's being mashed mustn't choose
     const pick = await asked;
     if (!pick) return;
@@ -120,7 +120,7 @@ export function addShelf(page) {
       const pick = await ask(`You have unsaved progress in ${page.current().id}.${at === 'busy' ? ' It can\'t be saved in the middle of a scene.' : ''}`,
         [...(at === 'busy' ? [] : [[`Save it and ${verb}`, 'save']]), [`${verb[0].toUpperCase()}${verb.slice(1)} without saving`, 'go'], ['Stay here', null]]);
       if (!pick) return false;
-      if (pick === 'save' && !page.save()) { tell('This browser would not let the game save, so you\'re still where you were.', true); return false; }
+      if (pick === 'save' && !await page.save()) { tell('This browser would not let the game save, so you\'re still where you were.', true); return false; }
     }
     return true;
   }

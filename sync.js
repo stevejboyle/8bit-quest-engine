@@ -1,10 +1,11 @@
 // Keeps opened games and progress on the server, when it offers to. Without that, everything stays in the browser.
 // Progress is written in the browser first and sent on from there, so a lost connection loses nothing.
+// If the browser has no room for it, the page itself holds it until the server has it, and says so.
 import { readPack, writePack } from './quest/pack.js';
 import { browser } from './engine/state.js';
 
 const { read, write } = browser;
-const OURS = 'quest-save@', RETRY = 10000;
+const OURS = 'quest-save@', RETRY = 10000, PATIENCE = 5000, TRAIL = 100;
 
 async function call(method, what, query = {}, body) {
   // keepalive lets the last save through when the page is closing. Browsers only allow it for small ones.
@@ -19,25 +20,43 @@ async function call(method, what, query = {}, body) {
 let device = read('quest-device');
 if (!device) { device = Math.random().toString(36).slice(2) + Date.now().toString(36); write('quest-device', device); }
 
-// ---- progress as this browser knows it: { state, base: the server's copy it carries on from, dirty: not sent yet } ----
-const memory = new Map(); // used when the browser won't keep anything
+// ---- progress as this browser knows it: { state, base: the server's copy it carries on from, dirty: not sent yet, mark, trail } ----
+// Every save gets a `mark` of its own, and `trail` lists the marks of the last ones it carries on from. So of two saves,
+// anyone can tell if one came after the other, or if they went separate ways and only the player can say which to keep.
+const memory = new Map(); // what the browser had no room for. It's newer than what is stored, which stays as it was
 const keyOf = (player, id) => `${OURS}${encodeURIComponent(player)}:${id}`;
-const get = (key) => read(key) || memory.get(key) || null;
-function put(key, rec) { if (write(key, rec)) memory.delete(key); else memory.set(key, rec); }
+const follows = (rec, mark) => !!mark && !!rec?.trail?.includes(mark);
+function get(key) {
+  const held = memory.get(key), stored = read(key);
+  // Another tab may have stored something since that carries on from what this one holds.
+  return held && !follows(stored, held.mark) ? held : stored;
+}
+// Gives true if the browser has it, so it outlives the page.
+function put(key, rec) { const ok = write(key, rec); if (ok) memory.delete(key); else memory.set(key, rec); return ok; }
+const next = (rec, state) => ({ base: null, ...rec, state, dirty: true, mark: Math.random().toString(36).slice(2, 12), trail: [...(rec?.trail || []), ...(rec?.mark ? [rec.mark] : [])].slice(-TRAIL) });
+// Whether it would still be there if the page closed now: in the browser, or on the server.
+const safe = (key) => { const held = memory.get(key); return !held?.dirty || get(key) !== held; };
 function keys(start) {
   let all = [];
   try { all = Object.keys(localStorage); } catch { /* not allowed */ }
   return [...new Set([...all, ...memory.keys()])].filter((k) => k.startsWith(start));
 }
+const taken = ({ state, rev, mark, trail }) => ({ state, base: rev, dirty: false, mark, trail });
 const split = (key) => { const at = key.indexOf(':'); return { player: decodeURIComponent(key.slice(OURS.length, at)), id: key.slice(at + 1) }; };
 
 const conflicts = new Map();  // key -> the server's save, when another device got ahead of this one
 const packs = new Map();      // rev -> files
-let games = [], line = Promise.resolve(), sending = false, timer = 0;
+let games = [], line = Promise.resolve(), sending = false, timer = 0, slow = 0, problem = '';
 // Talks to the server about progress one step at a time, so an old answer can't undo a newer save.
 const inLine = (act) => { const p = line.then(act); line = p.catch(() => {}); return p; };
 
 function trouble(text) { if (sync.trouble !== text) { sync.trouble = text; sync.onTrouble?.(); } }
+const risky = () => keys(OURS).some((k) => !safe(k));
+function report() {
+  clearTimeout(slow);
+  if (risky()) trouble(`Your latest progress isn't saved yet. This browser has no room for it, and the server ${problem ? `doesn't have it: ${problem}` : 'hasn\'t confirmed it.'} Keep this page open, or it will be lost.`);
+  else trouble(problem && `Not on the server yet: ${problem} Your progress is safe in this browser, which will keep trying.`);
+}
 
 function flush() {
   if (sending) return;
@@ -45,19 +64,20 @@ function flush() {
   clearTimeout(timer);
   inLine(async () => {
     try {
-      const next = () => keys(OURS).find((k) => get(k).dirty && !conflicts.has(k));
-      for (let k; (k = next());) await send(k);
-      trouble('');
+      for (const k of [...memory.keys()]) put(k, get(k)); // there may be room again
+      const waiting = () => keys(OURS).find((k) => get(k).dirty && !conflicts.has(k));
+      for (let k; (k = waiting());) await send(k);
+      problem = '';
     } catch (e) {
-      trouble(`Not on the server yet: ${e.plain ? e.message : 'it isn\'t answering.'} Your progress is safe in this browser, which will keep trying.`);
+      problem = e.plain ? e.message : 'it isn\'t answering.';
       timer = setTimeout(flush, RETRY);
-    } finally { sending = false; }
+    } finally { sending = false; report(); }
   });
 }
 
 async function send(key) {
   const rec = get(key), was = JSON.stringify(rec.state);
-  const r = await call('PUT', 'save', split(key), JSON.stringify({ by: device, base: rec.base, state: rec.state }));
+  const r = await call('PUT', 'save', split(key), JSON.stringify({ by: device, base: rec.base, mark: rec.mark, trail: rec.trail, state: rec.state }));
   const answer = await r.json(), now = get(key);
   if (r.status === 409) { conflicts.set(key, answer); sync.onConflict?.(); return; }
   put(key, { ...now, base: answer.rev, dirty: JSON.stringify(now.state) !== was });
@@ -66,6 +86,9 @@ async function send(key) {
 export const sync = {
   on: false, player: null, players: [], trouble: '',
   onTrouble: null, onConflict: null,
+
+  // Shows something, or nothing, to a player whose progress stays in the browser.
+  say: trouble,
 
   // Finds out if the server keeps things. A single built file has no server to ask.
   async start() {
@@ -113,19 +136,31 @@ export const sync = {
     for (const [id, state] of Object.entries(this.unclaimed())) {
       const key = keyOf(this.player, id), rec = get(key);
       if (rec) continue;
-      put(key, { state, base: null, dirty: true });
-      write('quest-save:' + id, null);
+      // Without room for a second copy, the first one stays where it is.
+      if (put(key, next(null, state))) write('quest-save:' + id, null);
     }
   },
 
   // ---- progress ----
   progress(id) { return get(keyOf(this.player, id))?.state || null; },
+  // Gives true if the browser has it. If not, it's on its way to the server, and `landed` says how that went.
   save(id, state) {
-    const key = keyOf(this.player, id);
-    put(key, { base: null, ...get(key), state, dirty: true });
+    const key = keyOf(this.player, id), kept = put(key, next(get(key), state));
     flush();
-    return true;
+    if (!kept) { clearTimeout(slow); slow = setTimeout(report, 2000); }
+    return kept;
   },
+  // Waits a moment for a save that only this page holds, and gives true once it's safe. Null if there is none.
+  landed(id) {
+    const key = keyOf(this.player, id);
+    if (!this.player || safe(key)) return null;
+    flush();
+    let bell;
+    return Promise.race([line, new Promise((done) => { bell = setTimeout(done, PATIENCE); })]).then(() => { clearTimeout(bell); if (!safe(key)) report(); return safe(key); });
+  },
+  kept(id) { return safe(keyOf(this.player, id)); },
+  // Whether closing the page now would lose a save.
+  risky,
   // Fetches this player's progress. `running` names the game being played at that moment, if any, whose progress must not change under it.
   pull(running = () => null) {
     return inLine(async () => {
@@ -133,12 +168,13 @@ export const sync = {
       if (!player) return;
       const found = await (await call('GET', 'saves', { player })).json();
       for (const [id, theirs] of Object.entries(found)) {
-        const key = keyOf(player, id), rec = get(key), take = { state: theirs.state, base: theirs.rev, dirty: false };
+        const key = keyOf(player, id), rec = get(key), take = taken(theirs);
         if (rec?.base === theirs.rev) conflicts.delete(key);
-        else if (rec && theirs.by === device) put(key, { ...rec, base: theirs.rev });
         else if (rec && JSON.stringify(rec.state) === JSON.stringify(theirs.state)) { put(key, take); conflicts.delete(key); }
-        else if (rec?.dirty || id === running()) conflicts.set(key, theirs);
-        else put(key, take);
+        // Ours came after theirs, and the answer to that one never got here. Before engine 1.0.2 saves had no marks to tell by.
+        else if (rec && (theirs.mark ? follows(rec, theirs.mark) : theirs.by === device && rec.dirty)) { put(key, { ...rec, base: theirs.rev, dirty: true }); conflicts.delete(key); }
+        else if (id !== running() && (!rec?.dirty || follows(theirs, rec.mark))) { put(key, take); conflicts.delete(key); }
+        else conflicts.set(key, theirs);
       }
       // If the server lost a save, give it back.
       const start = keyOf(player, '');
@@ -151,7 +187,7 @@ export const sync = {
     const key = keyOf(this.player, id), other = conflicts.get(key), rec = get(key);
     if (!other || (!theirs && !rec)) return;
     conflicts.delete(key);
-    put(key, theirs ? { state: other.state, base: other.rev, dirty: false } : { ...rec, base: other.rev, dirty: true });
+    put(key, theirs ? taken(other) : { ...next(rec, rec.state), base: other.rev });
     flush();
   },
 };

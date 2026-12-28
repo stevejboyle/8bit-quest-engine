@@ -8,6 +8,7 @@ import { reader } from '../scripts/files.mjs';
 import { World } from '../engine/world.js';
 import { addScreens } from '../engine/screens.js';
 import { newState, upgrade, browser, SaveSlot } from '../engine/state.js';
+import { saveNow } from '../engine/events.js';
 import { outline, move } from '../quest/edit.js';
 
 const old = JSON.parse(await readFile(new URL('saves/hollow-0.2.1.json', import.meta.url), 'utf8'));
@@ -177,4 +178,20 @@ test('a browser that won\'t keep anything says so, and the game carries on', () 
     const slot = new SaveSlot('x');
     assert.deepEqual([slot.write(newState({})), slot.read()], [false, null]);
   } finally { if (was) Object.defineProperty(globalThis, 'localStorage', was); else delete globalThis.localStorage; }
+});
+
+test('a save still on its way isn\'t called saved, on the pause screen or by a script, until it gets there', async () => {
+  for (const lands of [true, false]) {
+    const { game } = compile(files), said = [];
+    const e = { dev: false, frame: 0, audio: { play() {}, effect() {} }, scenes: [], push(s) { this.scenes.push(s); return s; }, remove() {}, replaceAll(s) { this.scenes = [s]; } };
+    addScreens(e, game, new SaveSlot('q', { read: () => null, write: () => false, landed: async () => lands })); game.install();
+    const w = game.play(newState(game.start())); w.say = async (text) => { said.push(text); };
+    e.input = { tapped: () => false, pressed: (b) => b === 'a' };
+    const pause = game.pauseScene(w); pause.update(e);
+    assert.equal(pause.note, 'Saving...');
+    await new Promise((done) => { setImmediate(done); });
+    assert.equal(pause.note, lands ? 'Saved' : 'Not saved yet');
+    await saveNow(w);
+    assert.match(said[0], lands ? /is saved/ : /isn't saved yet/);
+  }
 });

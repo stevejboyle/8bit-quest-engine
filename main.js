@@ -106,6 +106,9 @@ pad.addEventListener('pointermove', (e) => { if (pad.hasPointerCapture(e.pointer
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, () => padTo(null));
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('#pads')) e.preventDefault(); });
 
+// Some browsers only ask if there is a `returnValue`.
+addEventListener('beforeunload', (e) => { if (library.risky(game?.world?.() && current.id)) { e.preventDefault(); e.returnValue = true; } });
+
 const keepDrafts = () => library.setEdits(current.id, edits);
 
 // ---- the editor: rooms, and the scripts behind them ----
@@ -261,11 +264,12 @@ const shelf = addShelf({
   // 'yes' if progress would be lost by leaving now, or 'busy' if it also can't be saved right now.
   unsaved() {
     const w = game?.world?.();
-    if (!w || w.state.test || w.state.hp <= 0 || library.progress(current.id)?.frames === w.state.frames) return '';
+    if (!w || w.state.test || w.state.hp <= 0 || (library.progress(current.id)?.frames === w.state.frames && library.kept(current.id))) return '';
     // Scripts about to run aren't in the save, so one made now would lose them.
     return w.busy || w.queue.length ? 'busy' : 'yes';
   },
-  save() { return game.save(game.world()); },
+  // Gives whether it's safe, after waiting a moment for the server if this browser has no room.
+  async save() { const w = game.world(); return game.save(w) || !!await game.landed(w); },
   // The progress of the hero in play, or null on the title screen and in test runs.
   running() { const s = game?.world?.()?.state; return s && !s.test ? s : null; },
   // Where the player is, as the text of a file: the hero in play, or the last save on the title screen and in test runs.
