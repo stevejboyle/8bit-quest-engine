@@ -1,0 +1,58 @@
+{
+ "version": 1,
+ "at": {
+  "room": "hub",
+  "map": "hollow",
+  "rx": 1,
+  "ry": 1,
+  "x": 6.90625,
+  "y": 11,
+  "dir": "up"
+ },
+ "checkpoint": {
+  "map": "hollow",
+  "rx": 1,
+  "ry": 2,
+  "x": 7,
+  "y": 10,
+  "dir": "up"
+ },
+ "entrance": {
+  "map": "hollow",
+  "rx": 1,
+  "ry": 2,
+  "x": 7,
+  "y": 10,
+  "dir": "up"
+ },
+ "hp": 6,
+ "maxHp": 6,
+ "coins": 12,
+ "items": {
+  "sword": 1,
+  "tonic": 2
+ },
+ "equipped": null,
+ "flags": {
+  "@home/swordchest/looted": true,
+  "@gate/lock_7_3/gone": true
+ },
+ "vars": {},
+ "seen": {
+  "@gate": true,
+  "@entry": true,
+  "@hub": true
+ },
+ "frames": 212,
+ "keyring": {},
+ "dungeon": "",
+ "charts": {},
+ "limits": {},
+ "jinxed": false,
+ "terrain": {},
+ "skies": {},
+ "journal": {},
+ "clues": {},
+ "seed": 689774910,
+ "named": true
+}

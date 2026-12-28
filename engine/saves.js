@@ -71,14 +71,22 @@ function find(game, spot) {
   return room && (!spot.room || room === spot.room) && Number.isFinite(now.x) && Number.isFinite(now.y) ? { ...now, room } : null;
 }
 
+// The same for a checkpoint or an entrance. Before engine 1.0.2 these could be noted by their place on the map alone, and if it was
+// redrawn since, another room may be there. One the hero has never seen is surely wrong. One they have seen can't be told from
+// the right one, so it has to do.
+function findSeen(game, s, spot) {
+  const found = find(game, spot), sure = spot?.room || !Object.keys(s.seen).length;
+  return found && (sure || s.seen[roomKey(found.room)]) ? found : null;
+}
+
 // Brings a save in line with the game. Returns { moved, lost }: whether the hero has to start somewhere other than where
 // they were, and the old notes that fit nothing.
 export function fit(game, s) {
   const lost = s.named ? [] : addNames(game, s);
   followIds(game, s);
-  const at = find(game, s.at), checkpoint = find(game, s.checkpoint), start = game.start();
-  s.at = at || checkpoint || start;
+  const at = find(game, s.at), checkpoint = findSeen(game, s, s.checkpoint), entrance = findSeen(game, s, s.entrance), start = find(game, game.start());
+  s.at = at || (checkpoint ? { ...checkpoint } : start);
   s.checkpoint = checkpoint || { ...s.at };
-  s.entrance = find(game, s.entrance) || { ...s.checkpoint };
+  s.entrance = entrance || { ...s.checkpoint };
   return { moved: !at, lost };
 }

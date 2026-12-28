@@ -63,7 +63,7 @@ export class World {
     this.lastTile = null;
     this.player.place(x * TILE, y * TILE, dir);
     this.pets.gather();
-    if (newPlace) { this.state.entrance = { map, rx, ry, x, y, dir }; this.state.checkpoint = { map, rx, ry, x, y, dir }; }
+    if (newPlace) { const spot = { room: this.roomAt(rx, ry)?.id, map, rx, ry, x, y, dir }; this.state.entrance = { ...spot }; this.state.checkpoint = { ...spot }; }
     this.enterRoom(rx, ry);
     this.air = { kind: this.sky.weather, since: -Infinity };
     this.engine.audio.play(def.music);
@@ -520,8 +520,11 @@ export class World {
     return [dx, dy];
   }
 
+  // Puts the hero at a place noted earlier. The room may have been changed since, so they step clear of what stands there now.
+  comeBack(spot) { this.load(spot); this.stepClear(true); }
+
   // Something seized the hero and carries them back to where they came into this place.
-  carryOff() { return events.leave(this, () => this.load(this.state.entrance), () => this.sfx('fall')); }
+  carryOff() { return events.leave(this, () => this.comeBack(this.state.entrance), () => this.sfx('fall')); }
 
   async fall() {
     this.busy = true;
@@ -538,7 +541,7 @@ export class World {
     this.player.reset();
     this.fallen = {}; this.room = null;
     countdown.again(this.state);
-    this.load(this.state.checkpoint);
+    this.comeBack(this.state.checkpoint);
     this.busy = false;
   }
 
