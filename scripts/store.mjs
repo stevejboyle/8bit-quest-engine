@@ -1,6 +1,6 @@
 // Keeps packages and progress in a folder on the server, as plain files:
 //   games/GAME.qpkg          each package someone opened
-//   saves/PLAYER/GAME.json   how far each player is in each game, and which browser sent it
+//   saves/PLAYER/GAME.json   how far each player is in each game, which browser sent it, and which saves it carries on from
 // Every reading and writing step is done in one go, so two browsers can't trip over each other.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ export function openStore(folder) {
   const readSave = (path) => {
     const bytes = load(path);
     if (!bytes) return null;
-    try { const { by, state } = JSON.parse(bytes); return { rev: mark(bytes), by, state }; } catch { return null; }
+    try { const saved = JSON.parse(bytes); return { rev: mark(bytes), by: saved.by, mark: saved.mark, trail: saved.trail, state: saved.state }; } catch { return null; }
   };
 
   const does = {
@@ -60,15 +60,18 @@ export function openStore(folder) {
       if (!existsSync(dir)) return {};
       return Object.fromEntries(named(dir, '.json').map(([id, path]) => [id, readSave(path)]).filter(([, s]) => s));
     },
-    // `base` is the save this one carries on from. If another browser has saved since, it is sent back instead of being written over.
+    // `base` is the save this one carries on from, and `trail` the marks of those before it. If the one here is neither, somebody
+    // got ahead, and it is sent back instead of being written over. That may be the same browser: one with full storage can come
+    // back with an older save than it sent. Pages from before engine 1.0.2 send no marks, and go by which browser it was.
     async 'PUT save'(q, req) {
       const dir = join(saves, toFile(q.get('player'))), path = join(dir, toFile(q.get('id')) + '.json');
       let sent;
       try { sent = JSON.parse(await bodyOf(req, 4 * MB)); } catch (e) { throw e.code ? e : new Refused(400, 'That isn\'t a save.'); }
-      if (!sent?.by || !sent.state?.at || !sent.state.version) throw new Refused(400, 'That isn\'t a save.');
+      if (!sent?.by || !sent.state?.at || !sent.state.version || (sent.trail && !Array.isArray(sent.trail))) throw new Refused(400, 'That isn\'t a save.');
       const now = readSave(path);
-      if (now && now.rev !== sent.base && now.by !== sent.by) return Object.assign(new Refused(409, 'Another browser saved since.'), { now });
-      const bytes = Buffer.from(JSON.stringify({ by: sent.by, state: sent.state }));
+      const after = sent.trail && now?.mark ? sent.mark === now.mark || sent.trail.includes(now.mark) : now?.by === sent.by;
+      if (now && now.rev !== sent.base && !after) return Object.assign(new Refused(409, 'Another browser saved since.'), { now });
+      const bytes = Buffer.from(JSON.stringify({ by: sent.by, mark: sent.mark, trail: sent.trail, state: sent.state }));
       mkdirSync(dir, { recursive: true });
       keep(path, bytes);
       return { rev: mark(bytes) };

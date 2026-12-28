@@ -76,9 +76,11 @@ export function autosave(w) {
 }
 export async function saveNow(w) {
   w.saving = false;
-  const ok = w.game.save(w);
+  let ok = w.game.save(w);
+  const later = ok ? null : w.game.landed?.(w);
+  if (later) ok = await later;
   w.sfx(ok ? 'heal' : 'deny');
-  await w.say(ok ? 'Your journey is saved.' : 'This browser would not let the game save.');
+  await w.say(ok ? 'Your journey is saved.' : later ? 'Your journey isn\'t saved yet. Keep this page open.' : 'This browser would not let the game save.');
 }
 
 // Starts the next thing in line, if there is any. Says whether it did.

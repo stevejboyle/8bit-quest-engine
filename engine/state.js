@@ -68,6 +68,9 @@ export class SaveSlot {
   // A save this engine can't read, because a newer one made it. It stays as it is, for when the engine is updated.
   get newer() { return this.store.read(this.key)?.version > SAVE_VERSION; }
   write(state) { return !this.newer && this.store.write(this.key, state); }
+  // For a store that takes a while. If the last `write` gave false but it's still on its way somewhere, this waits a moment and
+  // gives whether it got there. Null if there is nothing to wait for.
+  landed() { return this.store.landed?.(this.key) ?? null; }
   read() {
     const s = this.store.read(this.key);
     return s && s.version === SAVE_VERSION ? upgrade(s) : null;

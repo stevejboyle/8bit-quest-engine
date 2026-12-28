@@ -34,7 +34,7 @@ A game that uses something from a newer engine should [say so](SCRIPTING.md#sayi
 
 ## Saves
 
-A save is one JSON object. In a browser it's in `localStorage`, under `quest-save:` and the game's title. On a server it's `saves/PLAYER/GAME.json`, as `state`, beside `by`, which names the browser that sent it.
+A save is one JSON object. In a browser it's in `localStorage`, under `quest-save:` and the game's title. On a server it's `saves/PLAYER/GAME.json`, as `state`. Beside it, `by` names the browser that sent it, `mark` is a name of its own for this save, and `trail` lists the marks of up to 100 saves it carries on from (`mark` and `trail` since 1.0.2).
 
 | Note | Holds |
 |---|---|
@@ -53,6 +53,12 @@ A save is one JSON object. In a browser it's in `localStorage`, under `quest-sav
 A later 1.x may add notes, and leaves these as they are.
 
 **Saves from before 1.0** still open. They are brought up to date as they're opened, and written in the new form the next time the game saves. Ones from before 0.2.3 went by the order of the script, so [open and save them before changing it](SCRIPTING.md#changing-a-game-people-have-started).
+
+**Saves from before 1.0.2** may note `checkpoint` and `entrance` by their place on the map alone, without `room`. When one is opened, the names are filled in from the map as it is then.
+
+- If the map hasn't been redrawn since the save was made, that is always right. So before you redraw a map, open the save in 1.0.2 or later and save again.
+- If it has been redrawn already, there may be another room in that place, and nothing in the save says which one was meant. If it's a room the hero has never seen, they wake where they were instead. If they have seen it, they wake there, which may not be the room they came in by. Belongings, doors and prizes aren't affected.
+- To put such a save right, open it with the old version of the game, save, and open that in the new one. Or walk out of the place and in again, which sets both anew.
 
 **A save from a newer engine** whose `version` is higher isn't opened, and isn't written over. The title says that it needs a newer engine, and the save waits there until it gets one.
 

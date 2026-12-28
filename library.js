@@ -73,6 +73,8 @@ export async function loadBuiltIn() {
   return read('quest-last');
 }
 
+let failed = null; // the game whose last save this browser didn't take, when no server has it either
+
 export const library = {
   // False when opened games will be forgotten once the page closes.
   async lasting() { return sync.on || !!(await opening); },
@@ -112,7 +114,18 @@ export const library = {
   },
   // Progress belongs to a player when the server keeps it, and to the browser when not.
   progress(id) { return sync.player ? sync.progress(id) : read('quest-save:' + id); },
-  slot: (id) => new SaveSlot(id, { read: (k) => library.progress(k), write: (k, state) => sync.player ? sync.save(k, state) : write('quest-save:' + k, state) }),
+  slot: (id) => new SaveSlot(id, { read: (k) => library.progress(k), write: (k, state) => sync.player ? sync.save(k, state) : library.keep(k, state), landed: (k) => (sync.player ? sync.landed(k) : null) }),
+  keep(id, state) {
+    const ok = write('quest-save:' + id, state);
+    if (ok && !failed) return true;
+    failed = ok ? null : id;
+    sync.say(ok ? '' : 'This browser didn\'t let the game save. What you\'ve done since your last save will be lost if you close this page.');
+    return ok;
+  },
+  // Whether the saved progress of a game would still be there if the page closed now.
+  kept: (id) => !sync.player || sync.kept(id),
+  // Whether closing the page now would lose a save the player may be counting on. `playing` is the game in play, if any.
+  risky: (playing) => sync.risky() || (!!failed && failed === playing),
 
   // Everything that belongs in a game's package, script changes included.
   async files(game) {

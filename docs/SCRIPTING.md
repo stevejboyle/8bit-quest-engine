@@ -194,7 +194,7 @@ You can change a game after people have saves in it. A save remembers things by 
 
 **Where a save picks up.** However it was made, a saved game carries on from where the hero came into the room. There are two exceptions. A `checkpoint` in the room counts from then on, and so does the spot where the hero steps off a raft, because nobody can come back halfway across. If something now stands there, they step to the nearest open tile. If the room is gone, they wake at their last checkpoint, or at the start, with everything they had.
 
-Saves from before engine 0.2.3 went by place and order. They're brought up to date when they're opened, by the script as it is at that moment. So **open old saves in the new engine and save again before changing the script**. Anything already changed since the save was made can't be worked out. What clearly doesn't fit is left alone, so a chest may be full again, and the browser's console lists it.
+Saves from before engine 0.2.3 went by place and order. They're brought up to date when they're opened, by the script as it is at that moment. So **open old saves in the new engine and save again before changing the script**. The same goes for saves from before 1.0.2 if you mean to redraw a map, because they may hold a checkpoint without its room's name ([more](STABILITY.md#saves)). Anything already changed since the save was made can't be worked out. What clearly doesn't fit is left alone, so a chest may be full again, and the browser's console lists it.
 
 ### Jumping about while testing
 
@@ -284,7 +284,7 @@ Scripts run one at a time, in the order things happened. A script never starts i
 | `on enter`, `on step`, `on flute`, `on loop`, and those for the time and weather | Dropped if the hero leaves before they start. They come round again, and `once` isn't used up |
 
 - A `warp` ends its own script, so put prizes above it. A signal sent just before a `warp` is still answered first.
-- `finish` ends the game there and then. Nothing else runs.
+- `finish` ends the game there and then. Nothing else runs. With a `save` above it, the game is saved as the closing screen comes up, so nobody can come back to a finished game without having seen it.
 - A countdown that runs out in a `code` or `terminal` skips the rest of that script for good, even in an event that happens once. Where a countdown may be running, ask for codes in something the player can use again, such as an `npc` or a `sign`.
 - `save` waits until the script and any others in line are over. So nobody can come back to half a scene, however they close the page. Autosave does the same.
 
@@ -474,6 +474,7 @@ scene break_in
 - If it reaches zero in the middle of a code or terminal, that closes, the rest of that script is skipped, and the scene runs.
 - Only one runs at a time. Starting another replaces it.
 - It follows the hero from room to room, and it's saved. After a fall it starts again with the full time.
+- When two things fall on the very same step (a sixtieth of a second), time runs out before the hero moves or a key counts. A hero who reaches the way out, the last key or the right line a step before zero has made it, and what that starts runs first. A hero who has fallen has only fallen: zero doesn't count on top of it.
 
 ## Story commands
 

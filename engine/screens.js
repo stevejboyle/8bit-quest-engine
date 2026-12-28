@@ -50,6 +50,8 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
   game.play = begin;
   // A test run never touches the real save.
   game.save = (w) => !w.state.test && slot.write(w.state);
+  // What became of a save that couldn't be kept right away: null, or a promise. See SaveSlot.
+  game.landed = (w) => (w.state.test ? null : slot.landed?.() ?? null);
   game.newGame = () => {
     const w = begin(newState(game.start()));
     if (game.begin) w.queue.unshift(() => game.begin(w));
@@ -142,7 +144,11 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
         if (this.page === 'map') { this.floor = next(this.floor, all.length); this.chart = chartOf(w, all[this.floor]); } else this.leaf = next(this.leaf, this.sheets.length);
         w.sfx('move');
       }
-      if (e.input.pressed('a')) { const ok = game.save(w); this.note = ok ? 'Saved' : w.state.test ? 'Test run, so not saved' : 'Could not save'; w.sfx(ok ? 'heal' : 'deny'); }
+      if (e.input.pressed('a')) {
+        const ok = game.save(w), later = ok ? null : game.landed(w);
+        this.note = ok ? 'Saved' : w.state.test ? 'Test run, so not saved' : later ? 'Saving...' : 'Could not save';
+        if (later) later.then((landed) => { this.note = landed ? 'Saved' : 'Not saved yet'; w.sfx(landed ? 'heal' : 'deny'); }); else w.sfx(ok ? 'heal' : 'deny');
+      }
       if (e.input.pressed('start') || (e.input.pressed('b') && this.page === 'items')) { w.sfx('back'); e.remove(this); }
     },
     draw(g, e) {
@@ -204,7 +210,12 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
   });
 
   game.endingScene = (w, texts) => ({
-    t: 0,
+    t: 0, note: '',
+    save() {
+      const ok = game.save(w), later = ok ? null : game.landed(w);
+      this.note = ok ? 'Your journey is saved' : later ? 'Saving...' : w.state.test ? '' : 'Could not save';
+      later?.then((landed) => { this.note = landed ? 'Your journey is saved' : 'Not saved yet'; });
+    },
     enter(e) { e.audio.play(game.titleMusic); },
     update(e) { if (++this.t > 90 && (e.input.pressed('a') || e.input.pressed('start'))) e.transition(game.title_); },
     draw(g, e) {
@@ -215,7 +226,8 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
       for (const t of texts) { for (const l of wrap(t, 28)) { g.center(l, y, 0x20); y += 14; } y += 8; }
       const s = Math.floor(w.state.frames / 60);
       g.center(`Time ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 196, 0x31);
-      if (this.t > 90 && e.frame % 60 < 40) g.center('Press START', 216, 0x20);
+      if (this.t > 90 && e.frame % 60 < 40) g.center('Press START', 214, 0x20);
+      if (this.note) g.center(this.note, 227, 0x10);
     },
   });
 

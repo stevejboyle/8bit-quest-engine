@@ -77,7 +77,9 @@ export class Engine {
   start() {
     let last = performance.now(), owed = 0;
     const tick = (t) => {
-      owed = Math.min(owed + t - last, STEP * 5);
+      // Out of sight, the game stands still. Firefox still calls about once a second there, and other browsers not at all.
+      // Nothing is made up for afterwards, nor after a computer or phone was asleep.
+      owed = globalThis.document?.hidden || t - last > 1000 ? 0 : Math.min(owed + t - last, STEP * 5);
       last = t;
       // Allow a little slack so a 60 Hz screen gets exactly one step per frame.
       while (owed >= STEP - 1) { this.step(); owed = Math.max(0, owed - STEP); }

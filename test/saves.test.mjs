@@ -8,6 +8,7 @@ import { reader } from '../scripts/files.mjs';
 import { World } from '../engine/world.js';
 import { addScreens } from '../engine/screens.js';
 import { newState, upgrade, browser, SaveSlot } from '../engine/state.js';
+import { saveNow } from '../engine/events.js';
 import { outline, move } from '../quest/edit.js';
 
 const old = JSON.parse(await readFile(new URL('saves/hollow-0.2.1.json', import.meta.url), 'utf8'));
@@ -157,6 +158,76 @@ test('a hero whose room is gone wakes at the checkpoint, or else at the start, w
   assert.equal(play(files, { ...state, at: { ...state.at, room: 'attic' } }).w.room.id, 'crypt');
 });
 
+// ---- where the hero wakes, and where they are carried back to ----
+// saves/hollow-1.0.1.json was made by playing Lantern Hollow in engine 1.0.1: in at the entry, up to the hub, and saved.
+const recent = JSON.parse(await readFile(new URL('saves/hollow-1.0.1.json', import.meta.url), 'utf8'));
+const bigger = changes['a map with more rows and columns'];
+const swapped = (s) => swap(s, 'hollow.quest', '  row -     throne vault\n  row crypt hub    pools\n  row -     entry  -', '  row -     throne vault\n  row entry hub    pools\n  row -     crypt  -');
+const gone = (s) => { const from = swap(s, 'hollow.quest', '  row -     entry  -', '  row -     -      -'); return swap(swap(from, 'wilds.quest', '  warp 7 2 -> entry 7 10 up', '  warp 7 2 -> hub 7 9 up'), 'main.quest', 'jump "Into the Hollow" entry 7 9 up', 'jump "Into the Hollow" hub 7 9 up'); };
+// In by the entry, and on to the hub.
+async function inside() {
+  const t = play(files); t.w.state.coins = 9; t.w.state.items.tonic = 2; t.w.setFlag('@home/chest_8_5/looted');
+  await t.go('entry', 7, 10); t.w.load({ ...t.game.spots.hub, x: 7, y: 9 }); await t.steps();
+  return t;
+}
+const back = {
+  'waking after a fall': async (t) => { t.w.revive(); },
+  'being carried off': async (t) => { await t.w.carryOff(); },
+};
+for (const [how, go] of Object.entries(back)) {
+  test(`ENG-002: ${how} leads to the room the hero came in by, however the map was redrawn since`, async () => {
+    for (const change of [(s) => s, bigger, swapped]) {
+      let state = (await inside()).w.state;
+      for (let i = 0; i < 2; i++) { // and again, once it has been saved and opened in the new one
+        const t = play(change(files), state);
+        assert.equal(t.w.room.id, 'hub');
+        await go(t);
+        assert.deepEqual([t.w.room.id, t.w.player.x / 16, t.w.player.y / 16], ['entry', 7, 10]);
+        assert.deepEqual([t.w.state.coins, t.w.state.items.tonic, t.w.flag('@home/chest_8_5/looted')], [9, 2, true]);
+        t.w.load({ ...t.game.spots.hub, x: 7, y: 9 }); await t.steps();
+        state = t.w.state;
+      }
+    }
+  });
+  test(`${how}, when the room the hero came in by is gone, is safe`, async () => {
+    const t = play(gone(files), (await inside()).w.state);
+    await go(t);
+    assert.deepEqual([t.w.room.id, t.w.state.coins], ['hub', 9]);
+    for (const k of ['at', 'checkpoint', 'entrance']) assert.equal(t.w.state[k].room, 'hub', k);
+  });
+  test(`${how} never leaves the hero inside something put there since`, async () => {
+    const t = play(swap(files, 'hollow.quest', '  enemy bat 4 4\n', '  block 7 10\n  enemy bat 4 4\n'), (await inside()).w.state);
+    await go(t);
+    assert.equal(t.w.room.id, 'entry');
+    assert.notDeepEqual([t.w.player.x, t.w.player.y], [112, 160]);
+  });
+  test(`${how}: a save from 1.0.1, without the room's name, is put right if it's opened before the map is redrawn`, async () => {
+    const t = play(bigger(files), play(files, recent).w.state);
+    assert.deepEqual([t.w.state.checkpoint.room, t.w.state.entrance.room], ['entry', 'entry']);
+    await go(t); assert.equal(t.w.room.id, 'entry');
+  });
+  test(`${how}: a save from 1.0.1 opened after the map was redrawn stays in a room the hero has seen`, async () => {
+    const t = play(bigger(files), recent);
+    await go(t); assert.equal(t.w.room.id, 'hub'); // where the entry was is now the crypt, which they never saw
+    assert.deepEqual([t.w.state.coins, t.w.state.items], [12, { sword: 1, tonic: 2 }]);
+  });
+}
+test('every place a save notes has its room\'s name, from the first step on', async () => {
+  const names = (w) => ['at', 'checkpoint', 'entrance'].map((k) => w.state[k].room);
+  const t = play(files); assert.deepEqual(names(t.w), ['home', 'home', 'home']);
+  await t.go('entry', 7, 10); assert.deepEqual(names(t.w), ['entry', 'entry', 'entry']);
+  await t.go('hub', 7, 9); assert.deepEqual(names(t.w), ['hub', 'entry', 'entry']);
+  // A `checkpoint` in a script moves one and not the other.
+  await t.w.run(compile(swap(files, 'main.quest', 'game "', 'scene rest\n  checkpoint\n\ngame "')).game.scenes.rest);
+  assert.deepEqual(names(t.w), ['hub', 'hub', 'entry']);
+  t.w.state.checkpoint.x = 1; assert.equal(t.w.state.at.x, 7);
+  // The floors of one dungeon are one place, so going down a floor changes neither.
+  const floors = play(swap(files, 'hollow.quest', 'map hollow "The Hollow" music=hollow\n  row -     throne vault\n  row crypt hub    pools', 'map upper "The Hollow" music=hollow dungeon=deep\n  row throne vault\n\nmap hollow "The Hollow" music=hollow dungeon=deep\n  row crypt hub    pools'));
+  await floors.go('entry', 7, 10); await floors.go('throne', 7, 9);
+  assert.deepEqual(names(floors.w), ['throne', 'entry', 'entry']);
+  floors.w.revive(); assert.equal(floors.w.room.id, 'entry');
+});
+
 test('a hero is never left inside a wall, or something that has moved there', () => {
   const state = play(files, old).w.state;
   state.at.y = 4;
@@ -177,4 +248,20 @@ test('a browser that won\'t keep anything says so, and the game carries on', () 
     const slot = new SaveSlot('x');
     assert.deepEqual([slot.write(newState({})), slot.read()], [false, null]);
   } finally { if (was) Object.defineProperty(globalThis, 'localStorage', was); else delete globalThis.localStorage; }
+});
+
+test('a save still on its way isn\'t called saved, on the pause screen or by a script, until it gets there', async () => {
+  for (const lands of [true, false]) {
+    const { game } = compile(files), said = [];
+    const e = { dev: false, frame: 0, audio: { play() {}, effect() {} }, scenes: [], push(s) { this.scenes.push(s); return s; }, remove() {}, replaceAll(s) { this.scenes = [s]; } };
+    addScreens(e, game, new SaveSlot('q', { read: () => null, write: () => false, landed: async () => lands })); game.install();
+    const w = game.play(newState(game.start())); w.say = async (text) => { said.push(text); };
+    e.input = { tapped: () => false, pressed: (b) => b === 'a' };
+    const pause = game.pauseScene(w); pause.update(e);
+    assert.equal(pause.note, 'Saving...');
+    await new Promise((done) => { setImmediate(done); });
+    assert.equal(pause.note, lands ? 'Saved' : 'Not saved yet');
+    await saveNow(w);
+    assert.match(said[0], lands ? /is saved/ : /isn't saved yet/);
+  }
 });
