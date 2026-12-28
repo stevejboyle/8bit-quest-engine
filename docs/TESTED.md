@@ -1,5 +1,35 @@
 # What 1.0 has been tried on
 
+## 1.0.3
+
+Checked on 2026-12-27 on a rented Linux machine with 4 cores and Node 22.24, against an independent review of 1.0.2. The new tests were first run on 1.0.2, commit `3c0e4ca`.
+
+**ENG-004, a save that changes after it was made: fixed.** The review's own steps, with the browser's storage full: a save asked for at frame 200, a slow server, and the game playing on without saving again.
+
+| | Should be | 1.0.2 | 1.0.3 |
+|---|---|---|---|
+| The server's frame | 200 | 201 | 200 |
+| The frame read back later | 200 | 250 | 200 |
+| `flags.won` on the server | false | true | false |
+| Saves sent | 1 | 2 | 1 |
+
+- 13 new tests in `test/sync.test.mjs`: with room in storage, full storage and blocked storage, they change every part of a save after asking for it, at every depth. They cover a slow server, a second save at frame 300 while the first is on its way, changing what was read back, a server that goes away and returns, a restart and a second device. On 1.0.2, 9 of them fail and the 4 with room in storage pass.
+- The browser check for a server and full storage now plays on after each save. In Chrome on 1.0.2, a save made at frame 163 reached the server as frame 759. On 1.0.3 it arrives as it was made.
+- All 371 tests of 1.0.2 still pass, those for ENG-001 and ENG-002 among them. With the new ones that makes 384. The soak ran its 24 hours of simulated play with seed 1, and nothing went wrong. Both samples pass the check and build.
+- All 14 browser checks and both speed measurements pass in Chrome 159.0.8154.112 and Firefox 162.0, at 60 steps a second.
+- Dwell Time 1.0.2, unchanged at commit `f3d9944`, passes its 22 tests, check, package and site build. A script finished 8 whole games of it, with its health refilled. All 32 old saves were played to the end, and opened in Chromium on the built page.
+
+What the copies cost, as the time for one call in Node, the median and then the slowest one in a hundred, with storage full:
+
+| Save | Saving, 1.0.2 | Saving, 1.0.3 | Reading, 1.0.2 | Reading, 1.0.3 |
+|---|---|---|---|---|
+| 30 rooms, 2.2 KB | 0.02 to 0.05 ms | 0.03 to 0.08 ms | 0.01 to 0.02 ms | 0.02 to 0.05 ms |
+| 256 rooms, 16.1 KB | 0.12 to 0.23 ms | 0.24 to 0.51 ms | 0.06 to 0.13 ms | 0.18 to 0.39 ms |
+
+A step has 16.7 ms, and only a step that saves pays this.
+
+**Still open:** real phones, Windows, a real gamepad, and Safari with another tab in front.
+
 ## 1.0.2
 
 Checked on 2026-12-27 on a rented Linux machine with Node 22.24, against an independent review of 1.0.1. Each test plays the real engine, and ones marked *failed before* were seen to fail on 1.0.1, commit `be03058`.

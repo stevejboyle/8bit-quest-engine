@@ -8,7 +8,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../scripts/store.mjs';
-import { SaveSlot } from '../engine/state.js';
+import { newState, SaveSlot } from '../engine/state.js';
 
 // Whatever a page starts, such as a retry, stays in that page's browser, and ends when the page is closed.
 const inside = new AsyncLocalStorage(), here = () => inside.getStore(), forever = new Promise(() => {});
@@ -64,7 +64,7 @@ function browser(host) {
       if (sync.player) await sync.pull().catch(() => {});
       const slot = new SaveSlot('X', { read: (k) => sync.progress(k), write: (k, s) => sync.save(k, s), landed: (k) => sync.landed?.(k) });
       const wrap = (f) => (...a) => b.in(() => f(...a));
-      return { sync, told, slot, frames: wrap(() => slot.read()?.frames), save: wrap((frames, more) => slot.write(state(frames, more))), landed: wrap(() => slot.landed()), risky: wrap(() => sync.risky()), pull: wrap((r) => sync.pull(r)), settle: wrap((theirs) => sync.settle('X', theirs)), conflict: wrap(() => sync.conflict('X')) };
+      return { sync, told, slot, read: wrap(() => slot.read()), raw: wrap(() => sync.progress('X')), keep: wrap((live) => slot.write(live)), frames: wrap(() => slot.read()?.frames), save: wrap((frames, more) => slot.write(state(frames, more))), landed: wrap(() => slot.landed()), risky: wrap(() => sync.risky()), pull: wrap((r) => sync.pull(r)), settle: wrap((theirs) => sync.settle('X', theirs)), conflict: wrap(() => sync.conflict('X')) };
     }); },
     start() { page = { browser: b }; },
     stored: () => { const k = Object.keys(kept).find((x) => x.startsWith('quest-save@')); return k ? JSON.parse(kept[k]) : null; },
@@ -229,6 +229,98 @@ test('saves the server kept before 1.0.2, without marks, carry on', async (t) =>
   const { rev } = (await (await send(`${s.url}api/saves?player=Ann`)).json()).X;
   b.storage.setItem('quest-save@Ann:X', JSON.stringify({ state: state(40), base: 'older', dirty: false }));
   assert.ok(rev); assert.equal((await b.open()).frames(), 60);
+});
+
+// ---- ENG-004: the game goes on writing in the very object it asked to save, so what is kept must be a copy of its own ----
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const puts = (b) => b.asked.filter((a) => a.startsWith('PUT api/save')).length;
+const storage = { 'room in storage': {}, 'full storage': { full: true }, 'blocked storage': { blocked: true } };
+// Someone well into a game, with something in every part of a save that holds more parts.
+const inPlay = (frames) => ({
+  ...newState({ map: 'land', room: 'gate', x: 5, y: 5, dir: 'up' }), frames, flags: { won: false }, vars: { met: 1 }, items: { potion: 2 }, seen: { 'land:gate': 1 },
+  journal: { bell: { step: 1, done: [] } }, clues: { note: { at: 1, links: ['ring'] } }, terrain: { 'land:gate': { '3,4': 'grass' } }, skies: { land: 'rain' },
+  keyring: { cave: 1 }, charts: { cave: { map: true } }, limits: { potion: 5 }, countdown: { left: 600, full: 600, label: 'Trace', then: 'caught' },
+});
+// Changes everything there is to change, however deep, as playing on would, and adds something everywhere too.
+function playOn(s, frames) {
+  for (const [k, v] of Object.entries(s)) {
+    if (Array.isArray(v)) { playOn(v); v.push('later'); }
+    else if (v && typeof v === 'object') { playOn(v); v.later = { more: [1] }; }
+    else if (k !== 'version') s[k] = typeof v === 'number' ? v + 1 : typeof v === 'boolean' ? !v : `${v}, later`;
+  }
+  if (frames) s.frames = frames;
+}
+
+for (const [where, how] of Object.entries(storage)) {
+  test(`ENG-004: playing on changes nothing that was saved, with ${where}`, async (t) => {
+    const s = await server(t), b = browser(s);
+    if (how.blocked) b.blocked = true;
+    const p = await b.open();
+    p.save(100); await until(async () => await s.frames() === 100, 'the first save');
+    Object.assign(b, how); b.asked.length = 0;
+    b.after = (o) => (o.method === 'PUT' ? sleep(60) : null);
+    const live = inPlay(200), asked = copy(live);
+    p.keep(live);
+    await until(async () => await s.frames() === 200, 'the server to take 200');
+    playOn(live, 201);
+    assert.deepEqual(p.raw(), asked, 'while the answer is on its way');
+    await sleep(150);
+    playOn(live, 250);
+    assert.deepEqual([p.raw(), (await s.kept()).state, puts(b), p.risky()], [asked, asked, 1, false]);
+    // Nor does anything go out later, whatever sets the queue going.
+    await p.pull(); await p.landed(); await sleep(30);
+    assert.deepEqual([(await s.kept()).state, puts(b), p.conflict()], [asked, 1, null]);
+    b.after = null;
+    assert.deepEqual([(await b.open()).raw(), (await browser(s).open()).raw()], [asked, asked], 'after a restart, and on a second device');
+  });
+
+  test(`ENG-004: a second save, asked for while the first is on its way, wins as it was then, with ${where}`, async (t) => {
+    const s = await server(t), b = browser(s), p = await b.open();
+    Object.assign(b, how);
+    let answer; b.after = () => new Promise((done) => { answer = done; });
+    const live = inPlay(200);
+    p.keep(live); await until(() => answer, 'the server to take 200');
+    playOn(live, 300); const asked = copy(live);
+    p.keep(live); playOn(live, 350);
+    b.after = null; answer();
+    await until(async () => await s.frames() === 300, 'the second save'); await sleep(30);
+    playOn(live, 400);
+    assert.deepEqual([p.raw(), (await s.kept()).state, puts(b), p.risky()], [asked, asked, 2, false]);
+  });
+
+  test(`ENG-004: carrying on from a save doesn't change it, with ${where}`, async (t) => {
+    const s = await server(t), b = browser(s), p = await b.open();
+    Object.assign(b, how);
+    const asked = inPlay(200);
+    p.keep(copy(asked)); await until(async () => await s.frames() === 200, 'the save');
+    playOn(p.read(), 900); playOn(p.raw(), 901);
+    assert.deepEqual([p.raw(), (await s.kept()).state], [asked, asked]);
+    // The same on a page that got it from the server, with no room to put it.
+    const again = await b.open();
+    playOn(again.read(), 902);
+    await again.pull(); await sleep(30);
+    assert.deepEqual([again.raw(), (await s.kept()).state, again.risky()], [asked, asked, false]);
+  });
+
+  test(`ENG-004: with the server away, what arrives later is the save as it was asked for, with ${where}`, async (t) => {
+    const s = await server(t), b = browser(s), p = await b.open();
+    Object.assign(b, how); b.online = false;
+    const live = inPlay(200), asked = copy(live);
+    p.keep(live); playOn(live, 250);
+    await until(() => p.sync.trouble, 'the note'); playOn(live, 260);
+    b.online = true; await p.pull();
+    await until(async () => await s.frames(), 'the save'); await sleep(30);
+    assert.deepEqual([(await s.kept()).state, p.raw(), (await browser(s).open()).raw(), p.risky()], [asked, asked, asked, false]);
+  });
+}
+
+test('ENG-004: the other device\'s save, shown when asking which to keep, can\'t be changed by looking at it', async (t) => {
+  const s = await server(t), a = browser(s), b = browser(s), p = await a.open(), q = await b.open();
+  a.full = true; a.online = false; p.save(200); await p.landed();
+  const theirs = inPlay(150); q.keep(copy(theirs)); await until(async () => await s.frames() === 150, 'the other device');
+  a.online = true; await p.landed();
+  playOn(p.conflict(), 999); p.settle(true);
+  assert.deepEqual([p.raw(), (await s.kept()).state], [theirs, theirs]);
 });
 
 test('without a server, a save counts only once the browser has it, and the old one stays if it doesn\'t', async () => {
