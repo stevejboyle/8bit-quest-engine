@@ -71,7 +71,7 @@ This is 24 hours of play, not 24 hours on the clock, and it runs without a brows
 - **The guide's tiny game**, copied out of it as printed, checks, packs and builds. Nobody but its author has followed the guide yet.
 - **Saves** from 0.2.1 open here. One from 1.0.0 was opened in 0.2.3 and 0.9.0 as well, with its chests and doors as they were.
 
-Safari was checked on commit `8eea91f`, which is 1.0.1. The other browser checks, their speeds, the 24-hour run of the samples, all the tests and the play through Dwell Time were done on commit `a466e7d`. What came after it changed only this page. The long run of Dwell Time and the fresh copy were done up to two commits earlier, and the difference is how packages are read and written in Node 18, and one test. The memory figures, the slowed-down Chrome and the 256-room map were measured on 0.9.0.
+Safari was checked on commit `8eea91f`, which is 1.0.1. The other browser checks, their speeds, the 24-hour run of the samples, all the tests and the play through Dwell Time were done on commit `a466e7d`. What came after it in 1.0.0 changed only this page. The long run of Dwell Time and the fresh copy were done up to two commits earlier, and the difference is how packages are read and written in Node 18, and one test. The memory figures, the slowed-down Chrome and the 256-room map were measured on 0.9.0.
 
 ## Found and fixed
 
