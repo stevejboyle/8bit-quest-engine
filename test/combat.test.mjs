@@ -217,6 +217,8 @@ test('an enemy that spins rests now and then, and always takes off again', async
   let rests = 0, still = 0, longest = 0;
   for (let i = 0; i < 7200; i++) {
     const was = foe.resting;
+    // The hero is held in place, or a blow could knock them into the next room, away from the enemy that is watched here.
+    Object.assign(w.player, { x: 48, y: 80, knock: null });
     await t.steps(1);
     if (foe.resting && !was) rests++;
     still = foe.resting ? still + 1 : 0; longest = Math.max(longest, still);
