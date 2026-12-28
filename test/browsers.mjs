@@ -15,7 +15,7 @@ import { writePack } from '../quest/pack.js';
 const driver = process.argv[2], root = fileURLToPath(new URL('../', import.meta.url));
 if (!driver) { console.error('Start a browser\'s driver, and say where it is: node test/browsers.mjs http://localhost:4444'); process.exit(1); }
 const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
-const KEY = { Enter: '\uE006', ArrowUp: '\uE013', ArrowDown: '\uE015', ArrowLeft: '\uE012', ArrowRight: '\uE014' };
+const KEY = { Enter: '\uE006', NumpadEnter: '\uE007', Numpad1: '\uE01B', Numpad6: '\uE020', Numpad8: '\uE022', Numpad9: '\uE023', ArrowUp: '\uE013', ArrowDown: '\uE015', ArrowLeft: '\uE012', ArrowRight: '\uE014' };
 
 // ---- a browser ----
 async function call(method, path, body) {
@@ -98,6 +98,20 @@ try {
     await b.key('ArrowRight', 300); await sleep(80);
     const now = await state(b); await sleep(200);
     ok(now.x > was.x + 8, `walked ${now.x - was.x} pixels`); equal((await state(b)).x, now.x, 'where it stopped'); equal(now.held, false, 'keys held');
+  });
+  for (const enter of ['Enter', 'NumpadEnter']) await check(`keyboard, ${enter}: starts, pauses, sends in a code, and presses a button, once each`, async () => {
+    const top = async () => (await state(b)).top;
+    await b.go(home + '?game=workshop'); await ready(b);
+    await b.run(() => { globalThis.codes = []; addEventListener('keydown', (e) => globalThis.codes.push(e.code), true); });
+    await sleep(300); await b.key(enter); await walk(b);
+    await b.key(enter, 700); await sleep(100); equal(await top(), 'items', 'after holding it'); await b.key(enter); await sleep(100); equal(await top(), 'world', 'after another press');
+    await b.run(() => { const { game } = globalThis.quest; game.world().load({ ...game.spots.office, x: 14, y: 5, dir: 'up' }); }); await sleep(300); await walk(b);
+    await b.key('ArrowUp', 100); await b.key('z'); await b.until(() => !!globalThis.quest.engine.top.typing, 'the keypad');
+    for (const n of [1, 9, 8, 6]) await b.key(`Numpad${n}`);
+    await b.key(enter); await sleep(400); equal(await b.run(() => globalThis.quest.game.world().state.vars.door_open), 1, 'the door'); ok(await top() !== 'items', 'it paused as well'); await walk(b);
+    await b.run(() => { document.querySelector('#sound').focus(); }); const was = await b.run(() => globalThis.quest.engine.audio.muted);
+    await b.key(enter); await sleep(150); equal(await b.run(() => globalThis.quest.engine.audio.muted), !was, 'muted, by the button'); equal(await top(), 'world', 'after pressing a button'); await b.key(enter);
+    const seen = await b.run(() => [...new Set(globalThis.codes.filter((c) => c.endsWith('Enter')))].join()); if (seen !== enter) throw new Unsure(`The driver sent ${seen}.`);
   });
   await check('sound: starts on the first press, and time runs', async () => {
     const took = await sounds(b), was = await state(b); await sleep(300); const now = await state(b);

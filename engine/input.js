@@ -3,7 +3,7 @@
 // If it only wants digits, the letter keys stay buttons too.
 export const KEYS = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-  KeyZ: 'a', Space: 'a', KeyJ: 'a', KeyX: 'b', KeyK: 'b', Escape: 'b', Enter: 'start',
+  KeyZ: 'a', Space: 'a', KeyJ: 'a', KeyX: 'b', KeyK: 'b', Escape: 'b', Enter: 'start', NumpadEnter: 'start',
 };
 const PAD = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'a', 1: 'b', 2: 'b', 9: 'start' };
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -27,7 +27,7 @@ export class Input {
       const b = KEYS[e.code], text = this.typing && !e.code.startsWith('Arrow') && !(this.typing === 'digits' && /^[^\d]$/.test(e.key));
       if (text ? !this.isText(e) : !b || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.closest?.('textarea, input, select, dialog')) return;
-      if (e.target.closest?.('button, a') && (e.code === 'Space' || e.code === 'Enter')) return;
+      if (e.target.closest?.('button, a') && (e.code === 'Space' || e.key === 'Enter')) return;
       e.preventDefault();
       this.keyboard = true;
       if (text) { this.onFirst?.(); if (!e.repeat || e.key === 'Backspace') this.typedNext.push(e.key); return; }

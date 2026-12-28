@@ -1,5 +1,18 @@
 # What 1.0 has been tried on
 
+## 1.0.4
+
+Checked on 2026-12-27 on a rented Linux machine with 4 cores, against an independent review of 1.0.3. The new tests were first run on 1.0.3, commit `2ae58a5`.
+
+**ENG-003, Enter on a number pad: fixed.** On 1.0.3 it did nothing on the title screen, in play or on the pause screen. It did send in a code. But with a button of the page in focus while a code was open, the game took the key and the button never got it.
+
+- 12 new tests in `test/keyboard.test.mjs`. They try both Enter keys through the page's own handlers: on the title, pausing and playing on, held down, losing focus, in a word and a number, on links, buttons, fields and dialogs, and both at once. On 1.0.3, all 5 for the other Enter key pass and the 6 with this one fail. The last checks that a game asking for this very engine opens.
+- The browser checks press both Enter keys for real, and look at which key the page was told about. Both pass in Chrome 159.0.8154.112 and Firefox 162.0. On 1.0.3 in Chrome, the one for the number pad fails.
+- All 384 tests of 1.0.3 still pass, and 396 with the new ones. The soak ran its 24 hours of simulated play with seed 1, and nothing went wrong. Both samples pass the check and build.
+- All 16 browser checks and both speed measurements pass in those two browsers.
+
+**Still open:** real phones, Windows, a real gamepad, and Safari with another tab in front. No real number pad was pressed: a browser's driver sends the same events as one.
+
 ## 1.0.3
 
 Checked on 2026-12-27 on a rented Linux machine with 4 cores and Node 22.24, against an independent review of 1.0.2. The new tests were first run on 1.0.2, commit `3c0e4ca`.
@@ -135,4 +148,3 @@ Safari was checked on commit `8eea91f`, which is 1.0.1. The other browser checks
 - Progress in Safari and in the same page added to the Home Screen is kept apart. That is Apple's doing.
 - Safari clears what a site keeps after 7 days of use without a visit. A page on the Home Screen isn't part of that.
 - An iPhone can't show a page in full screen, so the button isn't there.
-- The Enter key on a number pad doesn't work as Start.
