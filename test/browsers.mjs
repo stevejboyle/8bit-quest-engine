@@ -72,9 +72,10 @@ async function sounds(b) {
 const equal = (a, b, what) => { if (a !== b) throw new Error(`${what}: ${a}, not ${b}`); };
 const ok = (v, what) => { if (!v) throw new Error(what); };
 
-let bad = 0;
+let bad = 0, open = 0;
+class Unsure extends Error {} // what was to be checked never came up, so it neither passed nor failed
 async function check(name, act) {
-  try { const said = await act(); console.log(`✔ ${name}${said ? `: ${said}` : ''}`); } catch (e) { bad++; console.log(`✖ ${name}: ${e.message}`); }
+  try { const said = await act(); console.log(`✔ ${name}${said ? `: ${said}` : ''}`); } catch (e) { if (e instanceof Unsure) { open++; console.log(`? ${name}: inconclusive. ${e.message}`); return; } bad++; console.log(`✖ ${name}: ${e.message}`); }
 }
 async function serve(port, data) {
   const p = spawn(process.execPath, [join(root, 'scripts/serve.mjs'), String(port)], { env: { ...process.env, ...(data ? { DATA: data } : {}) }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -128,7 +129,13 @@ try {
     const now = await state(b); equal(now.room, was.room, 'room'); ok(now.frames >= was.frames, 'the time played went back');
   });
   await check('another tab in front: stops, then carries on with nothing stuck', async () => {
-    await b.run(() => { document.addEventListener('visibilitychange', () => { if (document.hidden) globalThis.hid = true; }); });
+    // Notes the game's own time as the page goes out of sight, all along while it is, and as it comes back.
+    await b.run(() => {
+      const now = () => { const { engine, game } = globalThis.quest; return { at: performance.now(), frame: engine.frame, played: game.world().state.frames, hp: game.world().state.hp }; };
+      globalThis.sight = [];
+      document.addEventListener('visibilitychange', () => { globalThis.sight.push({ hidden: document.hidden, ...now() }); });
+      setInterval(() => { if (document.hidden) globalThis.sight.push({ hidden: true, ...now() }); }, 100);
+    });
     await b.act([{ type: 'key', id: 'keys', actions: [{ type: 'keyDown', value: KEY.ArrowLeft }] }]);
     const was = await b.tab(); await sleep(1500); await b.back(was); await sleep(300);
     const now = await state(b); await sleep(300); const later = await state(b);
@@ -136,7 +143,12 @@ try {
     await b.act([{ type: 'key', id: 'keys', actions: [{ type: 'keyUp', value: KEY.ArrowLeft }] }]); await sleep(100);
     equal((await state(b)).held, false, 'keys held');
     const took = await sounds(b);
-    return await b.run(() => !!globalThis.hid) ? took : 'though this browser never told the page it was hidden';
+    const sight = await b.run(() => globalThis.sight), from = sight.find((s) => s.hidden), to = sight.findLast((s) => !s.hidden);
+    if (!from || !to) throw new Unsure('It carried on, but this browser never told the page it was hidden, so whether it stopped is not known.');
+    const away = to.at - from.at, ran = to.frame - from.frame;
+    ok(away > 1000, `only hidden for ${Math.round(away)} ms`);
+    ok(ran <= 6, `the game went on for ${ran} steps while hidden`); ok(to.played - from.played <= 6, 'time was played while hidden'); equal(to.hp, from.hp, 'health');
+    return `${ran} steps in ${(away / 1000).toFixed(1)} seconds out of sight${took ? `, and ${took}` : ''}`;
   });
   const files = await gameFiles('workshop'), pack = join(box, 'visitor.qpkg');
   files['main.quest'] = files['main.quest'].replace(/^game ".*?"/m, 'game "The Visitor"');
@@ -188,6 +200,20 @@ try {
     await b.quit(); b = await browser();
     await join_('Tester'); await b.key('Enter'); await walk(b); ok((await state(b)).frames >= two.frames, 'the other browser started over');
   });
+  await check('server and full storage: only says saved once the server has it, and warns while it doesn\'t', async () => {
+    const save = async (note) => { await b.key('Enter'); await b.until(() => !!globalThis.quest.engine.top.page, 'the pause screen'); await b.key('z'); await b.until((n) => globalThis.quest.engine.top.note === n, `the note "${note}"`, note); await b.key('Enter'); await sleep(200); };
+    const there = async () => JSON.parse(await readFile(join(data, 'saves/Tester', (await readdir(join(data, 'saves/Tester'))).find((f) => f.endsWith('.json'))), 'utf8')).state.frames;
+    const warned = () => b.run(() => (document.querySelector('#trouble').hidden ? '' : document.querySelector('#trouble').textContent));
+    await b.run(() => { let n = 1 << 20, i = 0; while (n) { try { localStorage.setItem('filler' + i, 'x'.repeat(n)); i++; } catch { n >>= 1; } } globalThis.quest.game.world().state.vars.filler = 'x'.repeat(3000); });
+    const one = await there(); await save('Saved'); const two = await there();
+    ok(two > one, 'the server doesn\'t have what was called saved'); equal(await warned(), '', 'warning');
+    await keeper.stop(); await sleep(200); await save('Not saved yet');
+    ok(/Keep this page open/.test(await warned()), `the warning: ${await warned()}`); equal(await there(), two, 'the server\'s copy');
+    keeper = await serve(PORT + 1, data);
+    await b.until(() => document.querySelector('#trouble').hidden, 'the warning to go'); const three = await there(); ok(three > two, 'the last save never arrived');
+    await b.run(() => { Object.keys(localStorage).filter((k) => k.startsWith('filler')).forEach((k) => localStorage.removeItem(k)); });
+    await b.go(shared); await ready(b); await sleep(300); await b.key('Enter'); await walk(b); ok((await state(b)).frames >= three, 'opened again, it started from an older save');
+  });
   // ---- speed ----
   await b.go(home + '?game=workshop'); await ready(b); await sleep(300); await b.key('Enter'); await walk(b);
   for (const [name, extra, weather] of [['the hall', 0, 0], ['a crowd of 40 in heavy rain', 40, 1]]) await check(`speed in ${name}`, async () => {
@@ -206,5 +232,6 @@ try {
     return `${r.steps.toFixed(1)} steps a second, ${r.gap.map((x) => x.toFixed(1)).join(' to ')} ms between frames and ${r.work.map((x) => x.toFixed(2)).join(' to ')} ms of work in each (median to slowest 1%), ${r.n} things in the room`;
   });
 } finally { await b?.quit().catch(() => {}); await plain.stop(); await keeper?.stop(); await rm(box, { recursive: true, force: true }); }
-console.log(bad ? `${bad} checks failed.` : 'Every check passed.');
+console.log(bad ? `${bad} checks failed.` : open ? 'No check failed.' : 'Every check passed.');
+if (open) console.log(`${open} inconclusive.`);
 process.exit(bad ? 1 : 0);

@@ -210,7 +210,12 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
   });
 
   game.endingScene = (w, texts) => ({
-    t: 0,
+    t: 0, note: '',
+    save() {
+      const ok = game.save(w), later = ok ? null : game.landed(w);
+      this.note = ok ? 'Your journey is saved' : later ? 'Saving...' : w.state.test ? '' : 'Could not save';
+      later?.then((landed) => { this.note = landed ? 'Your journey is saved' : 'Not saved yet'; });
+    },
     enter(e) { e.audio.play(game.titleMusic); },
     update(e) { if (++this.t > 90 && (e.input.pressed('a') || e.input.pressed('start'))) e.transition(game.title_); },
     draw(g, e) {
@@ -221,7 +226,8 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
       for (const t of texts) { for (const l of wrap(t, 28)) { g.center(l, y, 0x20); y += 14; } y += 8; }
       const s = Math.floor(w.state.frames / 60);
       g.center(`Time ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 196, 0x31);
-      if (this.t > 90 && e.frame % 60 < 40) g.center('Press START', 216, 0x20);
+      if (this.t > 90 && e.frame % 60 < 40) g.center('Press START', 214, 0x20);
+      if (this.note) g.center(this.note, 227, 0x10);
     },
   });
 

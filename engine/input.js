@@ -74,8 +74,9 @@ export class Input {
 
   pollGamepad() {
     let pad = null;
-    try { pad = [...(navigator.getGamepads?.() || [])].find(Boolean); } catch { return; }
-    if (!pad) { if (this.hadPad) { this.hadPad = false; this.releaseAll(); } return; }
+    try { pad = [...(navigator.getGamepads?.() || [])].find((p) => p && p.connected !== false); } catch { return; }
+    // Unplugged. Whatever it held is let go, and keys or a finger held at that moment stay down.
+    if (!pad) { if (this.hadPad) { this.hadPad = false; for (const b in this.sources) this.release(b, 'pad'); } return; }
     this.hadPad = true;
     const want = {};
     for (const i in PAD) if (pad.buttons[i]?.pressed) want[PAD[i]] = true;

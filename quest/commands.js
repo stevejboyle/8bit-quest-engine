@@ -411,6 +411,13 @@ export const commands = {
   finish(n, ctx, args) {
     if (args.some((a) => a.str === undefined)) fail(n, 'Write it as: finish "Closing words"');
     const texts = args.map((a) => fill(a.str, n, ctx));
-    return async (w) => { if (w.saving) await saveNow(w); w.game.ended = true; await w.engine.transition(() => w.engine.replaceAll(w.game.endingScene(w, texts.map((t) => t(w.state))))); return 'stop'; };
+    // A save asked for on the way is made as the closing screen comes up. Any sooner, and somebody who closed the page in between
+    // would come back to a game that is over, without its ending.
+    return async (w) => {
+      const { saving } = w;
+      w.saving = false; w.game.ended = true;
+      await w.engine.transition(() => { const end = w.game.endingScene(w, texts.map((t) => t(w.state))); if (saving) end.save(); w.engine.replaceAll(end); });
+      return 'stop';
+    };
   },
 };

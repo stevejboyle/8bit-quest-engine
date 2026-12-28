@@ -62,8 +62,9 @@ Run this way, the server keeps opened games and everyone's progress:
 
 - **Games.** Open a `.qpkg` once, from any device, and it's in the Games list on all of them. Removing or replacing it does so for everyone.
 - **Players.** The page asks who's playing the first time a browser opens it, and remembers. Each player has their own progress in every game and can carry on from any device. **Games**, then **Switch player**, changes who it is.
-- **Two devices at once.** If the same player got ahead on another device, the page asks which progress to carry on from. It never picks for you.
+- **Two devices at once.** If the same player got ahead on another device, or this browser comes back with an older save than the server has, the page asks which progress to carry on from. It never picks for you.
 - **If the server goes away** during a game, play on. Progress waits in the browser and is sent when the server is back.
+- **If the browser is out of room**, or doesn't let pages keep anything, a save counts as saved once the server has it. If the server is away too, the page says that your progress would be lost, keeps trying, and asks before it closes.
 - **From before.** Games already opened in a browser move to the server by themselves. Progress already in a browser moves once you say whose it is.
 
 Script changes made on the page, and developer mode, still belong to each browser. To share changes, save the game as a `.qpkg` and open that.
