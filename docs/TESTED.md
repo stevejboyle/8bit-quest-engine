@@ -1,8 +1,28 @@
-# What 1.0.0 has been tried on
+# What 1.0 has been tried on
+
+## 1.0.2
+
+Checked on 2026-12-27 on a rented Linux machine with Node 22.24, against an independent review of 1.0.1. Each test plays the real engine, and ones marked *failed before* were seen to fail on 1.0.1, commit `be03058`.
+
+| Finding | Result | What was seen |
+|---|---|---|
+| ENG-001, saves with full storage and a server | Fixed, *failed before* | The library, queue, storage and server together: full and blocked storage, no server, lost and late answers, two devices, restarts and a second browser (`test/sync.test.mjs`). Also with storage really full in Chrome and Firefox |
+| ENG-002, waking in another room after a map is redrawn | Fixed, *failed before* | Falling and being carried off, apart, on a map that grew, one with rooms swapped and one with the room gone, each saved and opened twice. With a save made by playing 1.0.1, too. [One case can't be put right](STABILITY.md#saves) |
+| A countdown running out as something else happens | Pass, nothing to fix | With every number of steps left around the edge of a room, stairs, a scene, a code, a terminal, talk, the pause screen, a fall and a reload |
+| A prize the way on depends on | Pass, nothing to fix | A carried item, a chest and a scene, with the page closed every 23 steps, and falling or leaving with the last blow. Each comes once and opens the way on |
+| Saving around a last decision | Fixed, *failed before* | Both branches were wholly made or still open at every third step, also with no room to save. But a game that saved as it ended could lose its ending |
+| A page out of sight | Fixed in Firefox, *failed before*. **Open** on phones and Safari | Firefox played on for 10 steps in 1.5 seconds. Now none, and none in Chrome. No real phone, Windows computer or Safari was checked for this |
+| A gamepad unplugged | **Open** | A pretend one passes while walking, swinging, in a menu and in a code. It also no longer lets go of held keys. No real one was tried |
+
+- All 14 browser checks and both speed measurements pass in Chrome 159.0.8154.112 and Firefox 162.0.
+- The soak ran 24 hours of play in half a minute, with seed 1, and nothing went wrong. That's simulated time, not time on the clock.
+- [Dwell Time](https://github.com/stevejboyle/8bit-quest-games) 1.0.2, unchanged at commit `0d1f540`, passes its own tests, check, package and site build on this engine. All 32 saves from its 1.0.1 opened and were played to the end, and also opened in Chrome on the built page. A script finished 8 whole games in random orders, with falls and closed pages on the way. Its health was refilled, so that says nothing about balance.
+
+What follows was done on 1.0.0, and on 1.0.1 for Safari.
 
 Checked on 2026-12-27, on a rented Linux machine with 4 cores of an Intel Xeon at 2.6 GHz, no graphics card and no speakers. Safari was checked the same day on a MacBook Pro with an Apple M5 Max, on engine 1.0.1. Nobody has yet gone through this list on a phone, a tablet or a Windows computer. One player with an iPhone Duo says the page looks good there, without details of what was tried.
 
-## Browsers
+## Browsers on 1.0.0
 
 `npm run test:browser` plays the page through a real browser's own driver. All 13 checks and both speed measurements below pass in each of these:
 
@@ -17,7 +37,7 @@ What is checked: keyboard, touch and mouse on the pad, sound starting on the fir
 
 - The gamepad is pretend: a stand-in for the browser's own list of gamepads. No real one was plugged in.
 - Touch is the driver's, on a desktop browser. The page's layout was also looked at in Chrome at the sizes of 13 phones, and folded in the middle of a game with the pad held.
-- WebKitGTK never told the page that another tab was in front, so stopping and carrying on there is checked in Chrome, Firefox and Safari only.
+- WebKitGTK never told the page that another tab was in front, so carrying on afterwards was checked in Chrome, Firefox and Safari only. Until 1.0.2 this looked at whether the game went on afterwards, and not at whether it had stopped meanwhile.
 
 **Not gone through:** Safari on an iPhone or iPad. Any real Android phone. Windows. A real gamepad. A real phone going to sleep in the middle of a game, or a call coming in.
 

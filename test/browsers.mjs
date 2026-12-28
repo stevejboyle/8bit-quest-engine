@@ -142,12 +142,12 @@ try {
     ok(later.frame > now.frame, 'the game stands still');
     await b.act([{ type: 'key', id: 'keys', actions: [{ type: 'keyUp', value: KEY.ArrowLeft }] }]); await sleep(100);
     equal((await state(b)).held, false, 'keys held');
-    const took = await sounds(b);
     const sight = await b.run(() => globalThis.sight), from = sight.find((s) => s.hidden), to = sight.findLast((s) => !s.hidden);
     if (!from || !to) throw new Unsure('It carried on, but this browser never told the page it was hidden, so whether it stopped is not known.');
     const away = to.at - from.at, ran = to.frame - from.frame;
     ok(away > 1000, `only hidden for ${Math.round(away)} ms`);
-    ok(ran <= 6, `the game went on for ${ran} steps while hidden`); ok(to.played - from.played <= 6, 'time was played while hidden'); equal(to.hp, from.hp, 'health');
+    ok(ran <= 2, `the game went on for ${ran} steps while hidden`); ok(to.played - from.played <= 2, 'time was played while hidden'); equal(to.hp, from.hp, 'health');
+    const took = await sounds(b);
     return `${ran} steps in ${(away / 1000).toFixed(1)} seconds out of sight${took ? `, and ${took}` : ''}`;
   });
   const files = await gameFiles('workshop'), pack = join(box, 'visitor.qpkg');

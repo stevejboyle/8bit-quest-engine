@@ -42,6 +42,7 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Prizes | One the way on depends on is lost or comes twice when the page is closed, or the hero falls or leaves with the last blow | `prize: ` |
 | Endings | Half a decision is saved | ` with the page closed at any step, is still open or wholly made` |
 | Endings | A game that saves as it ends can be left without its ending (1.0.2) | `decision: one that saves and ends the game shows its ending, whenever the page is closed` |
+| Out of sight | The game goes on while the page is hidden, or makes up for the time after (1.0.2) | `out of sight, the game stands still, and makes up for nothing afterwards` |
 | Gamepad | Unplugged, it leaves a button down, presses twice, or takes held keys with it (1.0.2) | `gamepad (pretend): unplugged at any moment, it lets go, repeats nothing, and the keyboard carries on` |
 | Starting over | The old game acts on the new one, or the screen stays dark | `the old game can't reach into the new one`, `a fade always ends, even if what it was for goes wrong` |
 | Saves | Closing the page in the middle of a scene loses or repeats part of it | `closing the page: a script that saves halfway never loses its later lines, or repeats its earlier ones`, `closing the page: with autosave on, a scene that goes on in another room is never cut short` |

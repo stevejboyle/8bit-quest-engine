@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { gameFiles } from '../scripts/files.mjs';
 import { play } from './play/harness.mjs';
 import { pilot } from './play/pilot.mjs';
+import { Engine } from '../engine/engine.js';
 import { Input } from '../engine/input.js';
 
 const files = await gameFiles('workshop'), FLOOR = '    ................\n'.repeat(12);
@@ -314,6 +315,26 @@ ${FLOOR}  on step 8 5 1 1 once
     assert.deepEqual([t.slot.read().vars.decided, t.slot.read().maxHp], [1, 8]);
   }
   assert.ok(made.includes(true) && made.includes(false));
+});
+
+// ---- a page out of sight ----
+test('out of sight, the game stands still, and makes up for nothing afterwards', () => {
+  const was = ['document', 'requestAnimationFrame'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  let next = null; const page = { hidden: false };
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: page });
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, value: (f) => { next = f; return 1; } });
+  try {
+    const e = new Engine({ getContext: () => ({}) }, { sprites: {}, palettes: {}, songs: {}, sfx: {} }); e.draw = () => {};
+    let steps = 0; e.step = () => { steps++; };
+    let t = performance.now(); const pass = (ms) => { const n = steps; t += ms; next(t); return steps - n; };
+    e.start(); pass(16);
+    let n = 0; for (let i = 0; i < 60; i++) n += pass(1000 / 60); assert.ok(n >= 59 && n <= 61, `${n} steps in a second`);
+    page.hidden = true; for (let i = 0; i < 5; i++) assert.equal(pass(1000), 0); // as Firefox does
+    page.hidden = false; assert.ok(pass(16) <= 1);
+    assert.equal(pass(60000), 0);      // as Chrome does, or a computer that was asleep
+    assert.ok(pass(17) <= 1);
+    assert.equal(pass(50), 3);         // a slow frame is still made up for
+  } finally { for (const [k, d] of was) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
 });
 
 // ---- a gamepad that is unplugged ----
