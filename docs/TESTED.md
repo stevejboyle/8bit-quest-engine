@@ -1,6 +1,6 @@
 # What 1.0.0 has been tried on
 
-Checked on 2026-12-27, on a rented Linux machine with 4 cores of an Intel Xeon at 2.6 GHz, no graphics card and no speakers. Nobody has yet gone through this list on a phone, a tablet, a Mac or a Windows computer. One player with an iPhone Duo says the page looks good there, without details of what was tried.
+Checked on 2026-12-27, on a rented Linux machine with 4 cores of an Intel Xeon at 2.6 GHz, no graphics card and no speakers. Safari was checked the same day on a MacBook Pro with an Apple M5 Max, on engine 1.0.1. Nobody has yet gone through this list on a phone, a tablet or a Windows computer. One player with an iPhone Duo says the page looks good there, without details of what was tried.
 
 ## Browsers
 
@@ -10,15 +10,16 @@ Checked on 2026-12-27, on a rented Linux machine with 4 cores of an Intel Xeon a
 |---|---|---|
 | Chrome | 159.0.8154.112, the current one | Chrome and Edge |
 | Firefox | 162.0 | Firefox |
-| WebKitGTK MiniBrowser | 2.52.6 | Safari, which has the same engine but not the same sound, touch or storage limits |
+| Safari on macOS 27.4 | 27.4 | Safari on a Mac |
+| WebKitGTK MiniBrowser | 2.52.6 | Other browsers built on WebKit, on Linux |
 
 What is checked: keyboard, touch and mouse on the pad, sound starting on the first press and muting, a save carried on after closing the page, another tab in front, opening and saving a `.qpkg`, full storage, the single file opened from the disk, and a server that goes away in the middle of a game and comes back.
 
 - The gamepad is pretend: a stand-in for the browser's own list of gamepads. No real one was plugged in.
 - Touch is the driver's, on a desktop browser. The page's layout was also looked at in Chrome at the sizes of 13 phones, and folded in the middle of a game with the pad held.
-- WebKitGTK never told the page that another tab was in front, so stopping and carrying on there is checked in Chrome and Firefox only.
+- WebKitGTK never told the page that another tab was in front, so stopping and carrying on there is checked in Chrome, Firefox and Safari only.
 
-**Not gone through:** Safari itself on a Mac, iPhone or iPad. Any real Android phone. Windows. A real gamepad. A real phone going to sleep in the middle of a game, or a call coming in.
+**Not gone through:** Safari on an iPhone or iPad. Any real Android phone. Windows. A real gamepad. A real phone going to sleep in the middle of a game, or a call coming in.
 
 To try another browser, start its driver and give its address. On a Mac, Safari's comes with it: turn on **Allow remote automation** in its developer settings, then
 
@@ -32,12 +33,12 @@ npm run test:browser -- http://localhost:4444
 
 The game runs at 60 steps a second. A frame has 16.7 ms to do its work in.
 
-| Where | Chrome 159 | Firefox 162 | WebKitGTK 2.52 |
-|---|---|---|---|
-| The Workshop's hall, 11 things | 0.4 to 1.7 ms | 1 to 2 ms | 1 to 2 ms |
-| A crowd of 40 in a storm, 84 things with their shots | 1.2 to 3.9 ms | 1 to 3 ms | 3 to 6 ms |
+| Where | Chrome 159 | Firefox 162 | WebKitGTK 2.52 | Safari 27.4, on the Mac |
+|---|---|---|---|---|
+| The Workshop's hall, 11 things | 0.4 to 1.7 ms | 1 to 2 ms | 1 to 2 ms | 0 to 1 ms |
+| A crowd of 40 in a storm, 84 things with their shots | 1.2 to 3.9 ms | 1 to 3 ms | 3 to 6 ms | 1 to 2 ms |
 
-The work is the median, then the slowest one in a hundred. With the machine's other cores busy as well, WebKitGTK dropped to about 40 frames a second, since it draws without a graphics card here. The game still ran at full speed.
+The work is the median, then the slowest one in a hundred. Safari's clock only counts whole milliseconds, so its figures are rough. The Mac is a much faster computer than the Linux one. With the machine's other cores busy as well, WebKitGTK dropped to about 40 frames a second, since it draws without a graphics card here. The game still ran at full speed.
 
 Chrome slowed down 8 times, in place of a slow phone, still ran 60 steps a second in a storm with a crowd, with 11 to 12 ms to draw a frame. That is close to the limit, so a phone slower than that may drop frames.
 
@@ -70,7 +71,7 @@ This is 24 hours of play, not 24 hours on the clock, and it runs without a brows
 - **The guide's tiny game**, copied out of it as printed, checks, packs and builds. Nobody but its author has followed the guide yet.
 - **Saves** from 0.2.1 open here. One from 1.0.0 was opened in 0.2.3 and 0.9.0 as well, with its chests and doors as they were.
 
-The browser checks, their speed table, the 24-hour run of the samples, all the tests and the play through Dwell Time were done on commit `a466e7d`. What came after it changed only this page. The long run of Dwell Time and the fresh copy were done up to two commits earlier, and the difference is how packages are read and written in Node 18, and one test. The memory figures, the slowed-down Chrome and the 256-room map were measured on 0.9.0.
+Safari was checked on commit `8eea91f`, which is 1.0.1. The other browser checks, their speeds, the 24-hour run of the samples, all the tests and the play through Dwell Time were done on commit `a466e7d`. What came after it changed only this page. The long run of Dwell Time and the fresh copy were done up to two commits earlier, and the difference is how packages are read and written in Node 18, and one test. The memory figures, the slowed-down Chrome and the 256-room map were measured on 0.9.0.
 
 ## Found and fixed
 
