@@ -23,6 +23,9 @@ if (!device) { device = Math.random().toString(36).slice(2) + Date.now().toStrin
 // ---- progress as this browser knows it: { state, base: the server's copy it carries on from, dirty: not sent yet, mark, trail } ----
 // Every save gets a `mark` of its own, and `trail` lists the marks of the last ones it carries on from. So of two saves,
 // anyone can tell if one came after the other, or if they went separate ways and only the player can say which to keep.
+// The game goes on changing the state it asked to save, and the one it got to carry on from. So states are copied on their way
+// in and out, the way the browser's storage does it by itself, and a record never changes once it's made.
+const copy = (state) => JSON.parse(JSON.stringify(state ?? null));
 const memory = new Map(); // what the browser had no room for. It's newer than what is stored, which stays as it was
 const keyOf = (player, id) => `${OURS}${encodeURIComponent(player)}:${id}`;
 const follows = (rec, mark) => !!mark && !!rec?.trail?.includes(mark);
@@ -142,10 +145,10 @@ export const sync = {
   },
 
   // ---- progress ----
-  progress(id) { return get(keyOf(this.player, id))?.state || null; },
+  progress(id) { return copy(get(keyOf(this.player, id))?.state); },
   // Gives true if the browser has it. If not, it's on its way to the server, and `landed` says how that went.
   save(id, state) {
-    const key = keyOf(this.player, id), kept = put(key, next(get(key), state));
+    const key = keyOf(this.player, id), kept = put(key, next(get(key), copy(state)));
     flush();
     if (!kept) { clearTimeout(slow); slow = setTimeout(report, 2000); }
     return kept;
@@ -182,7 +185,7 @@ export const sync = {
     }).then(flush);
   },
   // The save another device made for this game, if this browser hasn't been told what to do about it.
-  conflict(id) { return (this.player && conflicts.get(keyOf(this.player, id))?.state) || null; },
+  conflict(id) { return this.player ? copy(conflicts.get(keyOf(this.player, id))?.state) : null; },
   settle(id, theirs) {
     const key = keyOf(this.player, id), other = conflicts.get(key), rec = get(key);
     if (!other || (!theirs && !rec)) return;

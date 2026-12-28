@@ -201,16 +201,16 @@ try {
     await join_('Tester'); await b.key('Enter'); await walk(b); ok((await state(b)).frames >= two.frames, 'the other browser started over');
   });
   await check('server and full storage: only says saved once the server has it, and warns while it doesn\'t', async () => {
-    const save = async (note) => { await b.key('Enter'); await b.until(() => !!globalThis.quest.engine.top.page, 'the pause screen'); await b.key('z'); await b.until((n) => globalThis.quest.engine.top.note === n, `the note "${note}"`, note); await b.key('Enter'); await sleep(200); };
+    const save = async (note) => { await b.key('Enter'); await b.until(() => !!globalThis.quest.engine.top.page, 'the pause screen'); await b.key('z'); await b.until((n) => globalThis.quest.engine.top.note === n, `the note "${note}"`, note); const { frames } = await state(b); await b.key('Enter'); await sleep(500); ok((await state(b)).frames > frames, 'the game didn\'t go on'); return frames; };
     const there = async () => JSON.parse(await readFile(join(data, 'saves/Tester', (await readdir(join(data, 'saves/Tester'))).find((f) => f.endsWith('.json'))), 'utf8')).state.frames;
     const warned = () => b.run(() => (document.querySelector('#trouble').hidden ? '' : document.querySelector('#trouble').textContent));
     await b.run(() => { let n = 1 << 20, i = 0; while (n) { try { localStorage.setItem('filler' + i, 'x'.repeat(n)); i++; } catch { n >>= 1; } } globalThis.quest.game.world().state.vars.filler = 'x'.repeat(3000); });
-    const one = await there(); await save('Saved'); const two = await there();
+    const one = await there(), two = await save('Saved'); equal(await there(), two, 'what the server has after playing on');
     ok(two > one, 'the server doesn\'t have what was called saved'); equal(await warned(), '', 'warning');
-    await keeper.stop(); await sleep(200); await save('Not saved yet');
+    await keeper.stop(); await sleep(200); const last = await save('Not saved yet');
     ok(/Keep this page open/.test(await warned()), `the warning: ${await warned()}`); equal(await there(), two, 'the server\'s copy');
     keeper = await serve(PORT + 1, data);
-    await b.until(() => document.querySelector('#trouble').hidden, 'the warning to go'); const three = await there(); ok(three > two, 'the last save never arrived');
+    await b.until(() => document.querySelector('#trouble').hidden, 'the warning to go'); const three = await there(); equal(three, last, 'the last save, as it was when it was made');
     await b.run(() => { Object.keys(localStorage).filter((k) => k.startsWith('filler')).forEach((k) => localStorage.removeItem(k)); });
     await b.go(shared); await ready(b); await sleep(300); await b.key('Enter'); await walk(b); ok((await state(b)).frames >= three, 'opened again, it started from an older save');
   });

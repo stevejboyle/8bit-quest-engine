@@ -48,6 +48,7 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Saves | Closing the page in the middle of a scene loses or repeats part of it | `closing the page: a script that saves halfway never loses its later lines, or repeats its earlier ones`, `closing the page: with autosave on, a scene that goes on in another room is never cut short` |
 | Saves | The hero wakes, or is carried back, in another room after the map was redrawn (1.0.2) | `ENG-002: `, `every place a save notes has its room\'s name, from the first step on` |
 | Saves | Called saved when nothing has it, or an older copy passes for the newest (1.0.2) | `ENG-001: `, `full storage and no server: says it could be lost, keeps the old copy, and sends the newest once the server is back`, `a save still on its way isn\'t called saved, on the pause screen or by a script, until it gets there` |
+| Saves | Playing on, or carrying on from a save, changes what was saved (1.0.3) | `ENG-004: ` |
 | Saves | Chests refill or doors shut when a script changes | `a save from 0.2.1 survives ` |
 | Pause screen | Something the hero carries can't be seen or picked, because there is so much of it (0.9.0) | `with more tools than fit on the pause screen, the one picked is always in sight`, `with more belongings than fit on the pause screen, the rest are on pages of their own` |
 | Whole game | Something along the way can't be done | `Lantern Hollow can be finished: the dungeon, its puzzle and its king, then a reload, the treasures and the ending`, `Lantern Hollow can be finished with seed ` |
