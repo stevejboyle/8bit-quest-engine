@@ -173,11 +173,11 @@ export function plainRoom(game, map, rx, ry) {
   const near = Object.values(beside).filter(Boolean), all = near.length ? near : map.rooms.flat().filter(Boolean).map((id) => game.rooms[id].art);
   const most = (chars, solid) => {
     const n = {};
-    for (const ch of chars) if (!!game.tiles[ch].solid === solid && !game.tiles[ch].water) n[ch] = (n[ch] || 0) + 1;
+    for (const ch of chars) if (!!map.tiles[ch].solid === solid && !map.tiles[ch].water) n[ch] = (n[ch] || 0) + 1;
     return Object.keys(n).sort((a, b) => n[b] - n[a])[0];
   };
-  const floor = most(all.map((a) => a.join('')).join(''), false) || Object.keys(game.tiles).find((ch) => !game.tiles[ch].solid);
-  const wall = most(all.map((a) => a[0] + a[11] + a.map((r) => r[0] + r[15]).join('')).join(''), true) || Object.keys(game.tiles).find((ch) => game.tiles[ch].solid);
+  const floor = most(all.map((a) => a.join('')).join(''), false) || Object.keys(map.tiles).find((ch) => !map.tiles[ch].solid);
+  const wall = most(all.map((a) => a[0] + a[11] + a.map((r) => r[0] + r[15]).join('')).join(''), true) || Object.keys(map.tiles).find((ch) => map.tiles[ch].solid);
   const art = [...Array(ROWS).keys()].map((y) => [...Array(COLS).keys()].map((x) => (x && y && x < COLS - 1 && y < ROWS - 1 ? floor : wall)));
   // Corners belong to two edges, so an opening there is left to whoever draws the room.
   for (let y = 1; y < ROWS - 1; y++) { if (beside.left) art[y][0] = beside.left[y][COLS - 1]; if (beside.right) art[y][COLS - 1] = beside.right[y][0]; }
@@ -186,9 +186,9 @@ export function plainRoom(game, map, rx, ry) {
 }
 
 // The open tile nearest the middle of a picture, away from anything in `taken`.
-export function openSpot(game, art, taken = []) {
+export function openSpot(tiles, art, taken = []) {
   const all = [];
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!game.tiles[art[y][x]].solid && !game.tiles[art[y][x]].water && !taken.some((t) => Math.abs(t.x - x) < 2 && Math.abs(t.y - y) < 2)) all.push({ x, y });
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!tiles[art[y][x]].solid && !tiles[art[y][x]].water && !taken.some((t) => Math.abs(t.x - x) < 2 && Math.abs(t.y - y) < 2)) all.push({ x, y });
   const far = (p) => Math.hypot(p.x - 7.5, (p.y - 6.5) * 1.2);
-  return all.sort((a, b) => far(a) - far(b))[0] || (taken.length ? openSpot(game, art) : null);
+  return all.sort((a, b) => far(a) - far(b))[0] || (taken.length ? openSpot(tiles, art) : null);
 }

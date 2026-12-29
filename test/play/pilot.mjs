@@ -18,7 +18,7 @@ export function pilot(t) {
     if (live) { for (const a of w.actors) if (a.solid && !a.dead && !a.enemy) { block(Math.round(a.x / TILE), Math.round(a.y / TILE), a.w > TILE); if (a.sliding) block(Math.round(a.x / TILE + a.sliding.dx / 2), Math.round(a.y / TILE + a.sliding.dy / 2)); } }
     else for (const s of room.actors) if (FIXED.includes(s.type) && !flag(`${s.mark}/gone`) && !(s.when && !s.when(w.state)) && !(s.appears && !flag(s.appears))) block(s.x, s.y, s.wide);
     return {
-      open: (x, y) => { const tile = game.tiles[art[y]?.[x]]; return !!tile && !tile.solid && !shut.has(`${x},${y}`); },
+      open: (x, y) => { const tile = room.tiles[art[y]?.[x]]; return !!tile && !tile.solid && !shut.has(`${x},${y}`); },
       warp: (x, y) => room.warps?.find((v) => v.x === x && v.y === y && (!v.when || v.when(w.state)))?.to,
     };
   }

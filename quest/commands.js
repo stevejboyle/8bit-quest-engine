@@ -76,10 +76,11 @@ const direction = (v, n) => { if (!(v in DIRS)) fail(n, `"${v}" should be up, do
 
 // Reads which tiles to change: `X Y "."`, `X Y WIDTH HEIGHT "."`, or `"~" "."` to swap every one of a kind.
 // Returns a function of (tile, x, y) that gives the new tile, or nothing to leave it.
-export function tilePatch(args, n, ctx, form) {
+// `room` is whose tiles they are, if it isn't the one being read.
+export function tilePatch(args, n, ctx, form, room) {
   const strs = args.filter((a) => a.str !== undefined).map((a) => a.str), nums = args.filter((a) => a.str === undefined).map((a) => a.word);
   if (args.at(-1)?.str === undefined || strs.length + (nums.length ? 0 : -1) !== 1 || ![0, 2, 4].includes(nums.length) || nums.includes(undefined)) fail(n, `Write it as: ${form}`);
-  strs.forEach((ch) => ctx.needTile(ch, n));
+  strs.forEach((ch) => ctx.needTile(ch, n, room));
   const to = strs.at(-1);
   if (!nums.length) return (ch) => (ch === strs[0] ? to : null);
   const [x, y, w = 1, h = 1] = nums.map((v) => number(v, n));
@@ -333,7 +334,7 @@ export const commands = {
     }
     ctx.changes(room);
     if (args.length === 1 && args[0].word === 'back') return async (w) => w.change(room, null);
-    const next = tilePatch(args, n, ctx, 'change X Y "."  or  change X Y WIDTH HEIGHT "."  or  change "~" "."');
+    const next = tilePatch(args, n, ctx, 'change X Y "."  or  change X Y WIDTH HEIGHT "."  or  change "~" "."', room);
     return async (w) => w.change(room, next);
   },
   // checkpoint: the hero comes back here after falling, until they enter another place

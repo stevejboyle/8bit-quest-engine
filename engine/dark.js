@@ -9,7 +9,7 @@ export function cutLights(m, w, more = 0) {
   const flicker = (w.engine.frame >> 3) % 2;
   for (const a of w.actors) if (a.glow) circle(m, a.x + a.ox + a.w / 2, a.y + a.oy + a.h / 2, a.glow + more + flicker * 2);
   // Torches set in the walls give a little light of their own.
-  w.art.forEach((row, y) => [...row].forEach((ch, x) => { if (w.game.tiles[ch].glow) circle(m, x * TILE + 8, y * TILE + 8, 22 + more + flicker * 2); }));
+  w.art.forEach((row, y) => [...row].forEach((ch, x) => { if (w.room.tiles[ch].glow) circle(m, x * TILE + 8, y * TILE + 8, 22 + more + flicker * 2); }));
 }
 
 let mask;

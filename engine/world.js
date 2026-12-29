@@ -36,7 +36,7 @@ export class World {
     this.shake = 0;
     this.fallen = {};      // beaten enemies, by room. They stay down for a while
     this.trail = [];       // rooms visited, latest first
-    this.notices = new Notices();
+    this.notices = new Notices(this.game.names);
     this.player = new Player(this);
     this.pets = new Pets(this);
     const { moved, lost } = fit(game, state);
@@ -263,7 +263,7 @@ export class World {
   }
 
   // ---- tiles and collision ----
-  tile(tx, ty) { return this.game.tiles[this.art[ty]?.[tx]] || null; }
+  tile(tx, ty) { return this.room.tiles[this.art[ty]?.[tx]] || null; }
 
   box(a, x = a.x, y = a.y) { return { x: x + a.ox, y: y + a.oy, w: a.w, h: a.h }; }
 
@@ -551,17 +551,11 @@ export class World {
 
   background(room, frame) {
     const art = this.artOf(room), key = `room|${this.mapId}|${room.id}|${frame}|${art === room.art ? '' : art.join('')}`;
-    const cache = this.engine.gfx.cache;
-    if (!cache.has(key)) {
-      const c = this.engine.gfx.make(RW, RH), g = this.on(c.getContext('2d'));
-      art.forEach((row, y) => [...row].forEach((ch, x) => {
-        const t = this.game.tiles[ch];
-        if (!t) throw new Error(`Room "${room.id}" uses unknown tile "${ch}"`);
-        if (t.sprites) g.sprite(t.sprites[frame % t.sprites.length], this.map.recolor?.[t.pal] || t.pal, x * TILE, y * TILE);
-      }));
-      cache.set(key, c);
-    }
-    return cache.get(key);
+    return this.engine.gfx.picture(key, RW, RH, (g) => art.forEach((row, y) => [...row].forEach((ch, x) => {
+      const t = room.tiles[ch];
+      if (!t) throw new Error(`Room "${room.id}" uses unknown tile "${ch}"`);
+      if (t.sprites) g.sprite(t.sprites[frame % t.sprites.length], this.map.recolor?.[t.pal] || t.pal, x * TILE, y * TILE);
+    })));
   }
 
   drawRoom(g, room, withPlayer = true) {

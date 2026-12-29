@@ -101,7 +101,7 @@ export class Player {
         if (!room) return false;
         art = w.artOf(room); x -= dx * art[0].length; y -= dy * art.length;
       }
-      const t = w.game.tiles[art[y][x]];
+      const t = room.tiles[art[y][x]];
       if (!t.water) return !t.solid;
     }
   }

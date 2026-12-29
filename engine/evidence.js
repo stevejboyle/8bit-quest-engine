@@ -32,7 +32,7 @@ export class Book {
   }
   draw(g) {
     g.window(8, 68, 240, 164);
-    drawPages(g, this.pages, this.leaf, 'Evidence', 16);
+    drawPages(g, this.pages, this.leaf, this.w.game.names.evidence, 16);
     g.text(this.pages.length > 1 ? '< > more   B back' : 'B back', 24, 218, 0x10);
   }
 }

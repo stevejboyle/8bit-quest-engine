@@ -263,7 +263,7 @@ defineActor('bush', {
 // Looks like a wall, but the hero can walk right through.
 defineActor('falsewall', {
   layer: 3,
-  draw(g, w) { const t = w.game.tiles[this.tile]; g.sprite(t.sprites[0], w.map.recolor?.[t.pal] || t.pal, this.x, this.y); },
+  draw(g, w) { const t = w.room.tiles[this.tile]; g.sprite(t.sprites[0], w.map.recolor?.[t.pal] || t.pal, this.x, this.y); },
 });
 
 // A door that only opens one way.
