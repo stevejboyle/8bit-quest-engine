@@ -14,7 +14,7 @@ function join(w, map, a, b, down) {
   const cells = [], art = [w.artOf(a.room), w.artOf(b.room)];
   for (let i = 0; i < (down ? 16 : 12); i++) {
     const at = down ? [[i, 11], [i, 0]] : [[15, i], [0, i]];
-    if (at.some(([x, y], n) => w.game.tiles[art[n][y][x]].solid)) continue;
+    if (at.some(([x, y], n) => [a, b][n].room.tiles[art[n][y][x]].solid)) continue;
     const bars = [a, b].flatMap((r, n) => r.room.actors.filter((s) => ['lock', 'crack', 'falsewall', 'bush'].includes(s.type) && s.y === at[n][1] && (s.x === at[n][0] || (s.wide && s.x + 1 === at[n][0])) && !w.flag(`${roomKey(r.room.id)}/${s.mark}/gone`)));
     cells.push(!bars.length ? 'open' : bars.every((s) => s.type === 'lock') ? 'lock' : '');
   }

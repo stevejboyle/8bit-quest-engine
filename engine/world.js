@@ -263,7 +263,7 @@ export class World {
   }
 
   // ---- tiles and collision ----
-  tile(tx, ty) { return this.game.tiles[this.art[ty]?.[tx]] || null; }
+  tile(tx, ty) { return this.room.tiles[this.art[ty]?.[tx]] || null; }
 
   box(a, x = a.x, y = a.y) { return { x: x + a.ox, y: y + a.oy, w: a.w, h: a.h }; }
 
@@ -552,7 +552,7 @@ export class World {
   background(room, frame) {
     const art = this.artOf(room), key = `room|${this.mapId}|${room.id}|${frame}|${art === room.art ? '' : art.join('')}`;
     return this.engine.gfx.picture(key, RW, RH, (g) => art.forEach((row, y) => [...row].forEach((ch, x) => {
-      const t = this.game.tiles[ch];
+      const t = room.tiles[ch];
       if (!t) throw new Error(`Room "${room.id}" uses unknown tile "${ch}"`);
       if (t.sprites) g.sprite(t.sprites[frame % t.sprites.length], this.map.recolor?.[t.pal] || t.pal, x * TILE, y * TILE);
     })));

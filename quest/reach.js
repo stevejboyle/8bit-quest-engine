@@ -208,9 +208,9 @@ class Look {
   chars(r, x, y) { return this.terrain.size ? this.terrain.get(`${r} ${x},${y}`) : undefined; }
   // Whether the tile there could ever be like that: as drawn, or as a script has changed it.
   tile(r, x, y, test) {
-    const { game, rooms } = this.m, base = game.tiles[game.rooms[rooms[r]].art[y]?.[x]];
+    const { game, rooms } = this.m, { tiles, art } = game.rooms[rooms[r]], base = tiles[art[y]?.[x]];
     if (base && test(base)) return true;
-    for (const ch of this.chars(r, x, y) || []) if (test(game.tiles[ch])) return true;
+    for (const ch of this.chars(r, x, y) || []) if (test(tiles[ch])) return true;
     return false;
   }
   // Whether something from the script could be there, and whether it could be missing.
@@ -570,14 +570,14 @@ class Look {
         if (!next || next === ch) continue;
         if (!this.terrain.has(key)) this.terrain.set(key, new Set());
         this.add(this.terrain.get(key), next);
-        if (!game.tiles[next].solid) this.note(`ground:${key}`, env); else if (this.nodes.has(to * SIZE + y * COLS + x)) closes = true;
+        if (!game.rooms[rooms[to]].tiles[next].solid) this.note(`ground:${key}`, env); else if (this.nodes.has(to * SIZE + y * COLS + x)) closes = true;
       }
     }));
     // Whoever stands where the ground turns solid is put on the nearest open tile, which may be past a wall.
     if (closes && to === r && this.mode === 'may') this.squeeze(r, n);
   }
   squeeze(r, n) {
-    const { m } = this, open = (x, y) => this.tile(r, x, y, (t) => !t.solid), always = (x, y) => open(x, y) && ![...(this.chars(r, x, y) || [])].some((c) => m.game.tiles[c].solid);
+    const { m } = this, open = (x, y) => this.tile(r, x, y, (t) => !t.solid), always = (x, y) => open(x, y) && ![...(this.chars(r, x, y) || [])].some((c) => m.game.rooms[m.rooms[r]].tiles[c].solid);
     for (const h of this.byRoom.get(r) || []) {
       const hx = h % COLS, hy = Math.floor((h % SIZE) / COLS);
       if (always(hx, hy)) continue;

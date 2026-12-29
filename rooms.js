@@ -81,8 +81,10 @@ export function addRooms(page) {
 
   // ---- drawing ----
   const surface = (canvas) => { const c = canvas.getContext('2d'); c.imageSmoothingEnabled = false; return gfx.on(c); };
+  // The tiles of the room in view. A layout can be for any map, so there it's all of them.
+  const tiles = () => (id && game.rooms[id]?.tiles) || Object.assign({}, ...Object.values(game.tilesets), game.tiles);
   function tile(g, ch, x, y, map) {
-    const t = game.tiles[ch];
+    const t = tiles()[ch];
     if (t?.sprites) g.sprite(t.sprites[0], map?.recolor[t.pal] || t.pal, x, y); else g.rect(x, y, TILE, TILE, 0x0f);
   }
   // A world that never runs, so that everything can draw itself just as it does in the game.
@@ -91,7 +93,7 @@ export function addRooms(page) {
       const quiet = { play() {}, effect() {}, stop() {} };
       stage = new World({ gfx, audio: quiet, input: {}, frame: 0, scenes: [], push() {}, dev: false }, game, newState(game.start()));
     }
-    return Object.assign(stage, { map: map || { recolor: {} }, art: picture, actors: [], born: [], roomKey: 'plan' });
+    return Object.assign(stage, { map: map || { recolor: {} }, room: { tiles: tiles() }, art: picture, actors: [], born: [], roomKey: 'plan' });
   }
   function drawActor(g, spec, map, picture) {
     const w = standIn(map, picture);
@@ -195,11 +197,11 @@ export function addRooms(page) {
       return `${opt('sprites') ? `sprites=${opt('sprites')} ` : ''}palette=${opt('palette')}`;
     },
     start: () => { const s = game.start(), r = game.maps[s.map].rooms[s.ry][s.rx]; return `${r} ${s.x} ${s.y} ${s.dir}`; },
-    wall: (x, y) => { const ch = art[y][x]; return game.tiles[ch].sprites && game.tiles[ch].solid ? ch : Object.keys(game.tiles).find((k) => game.tiles[k].solid && game.tiles[k].sprites); },
+    wall: (x, y) => { const ch = art[y][x]; const all = tiles(); return all[ch].sprites && all[ch].solid ? ch : Object.keys(all).find((k) => all[k].solid && all[k].sprites); },
   });
   function showBrushes() {
     const map = mapOf();
-    $('tiles').replaceChildren(...Object.entries(game.tiles).map(([ch, t]) => swatch(`${ch}  ${(t.sprites?.[0] || 'black').replace(/^t(?=[A-Z])/, '').replace(/1$/, '').toLowerCase()}${t.solid ? ', solid' : ''}`, { tile: ch }, (g) => tile(g, ch, 0, 0, map))));
+    $('tiles').replaceChildren(...Object.entries(tiles()).map(([ch, t]) => swatch(`${ch}  ${(t.sprites?.[0] || 'black').replace(/^t(?=[A-Z])/, '').replace(/1$/, '').toLowerCase()}${t.solid ? ', solid' : ''}`, { tile: ch }, (g) => tile(g, ch, 0, 0, map))));
     const pictures = { npc: () => ({ sprites: [game.hero.down], pal: game.hero.pal }), chest: () => ({}), sign: () => ({}), falsewall: () => ({ tile: kit().wall(0, 0) }), sale: () => ({ item: CONTENTS(kit()), price: '' }), treasure: () => ({ item: PRIZE(kit()) }) };
     $('things').replaceChildren(...Object.entries(THINGS).filter(([, t]) => !t.needs || game.sprites[t.needs]).map(([kind]) => swatch(nameOf(kind), { thing: kind }, (g) => {
       if (kind === 'warp') { box(g.ctx, 0, 0, 16, 16, '#3cbcfc'); g.text('>', 5, 5, 0x21); } else drawActor(g, { type: kind, x: 0, y: 0, ...pictures[kind]?.() }, map, art);
@@ -253,7 +255,7 @@ export function addRooms(page) {
     const t = thing(), v = $('which').value, place = placeOf(t);
     let line;
     if (place) {
-      const spot = edit.openSpot(game, game.rooms[v].art, [...game.rooms[v].warps, ...out.rooms.get(v).things]);
+      const spot = edit.openSpot(game.rooms[v].tiles, game.rooms[v].art, [...game.rooms[v].warps, ...out.rooms.get(v).things]);
       if (!spot) { page.say(`Not changed: ${v} has nowhere to stand.`, true); showThing(); return; }
       const [a, , y, dir] = place, end = dir && dir.word in DIRS ? dir.end : y.end;
       line = t.text.slice(0, a.from) + `${v} ${spot.x} ${spot.y} ${dir?.word in DIRS ? dir.word : 'down'}` + t.text.slice(end);
@@ -299,7 +301,7 @@ export function addRooms(page) {
   };
   function describe() {
     if (!cell || !game) { $('spot').textContent = '\u00a0'; return; }
-    const t = game.tiles[art[cell.y][cell.x]], here = thingsAt(cell).map((k) => k.text);
+    const t = tiles()[art[cell.y][cell.x]], here = thingsAt(cell).map((k) => k.text);
     $('spot').textContent = [`X ${cell.x}, Y ${cell.y}`, `ground ${art[cell.y][cell.x]}${t?.solid ? ' (solid)' : ''}`, ...here].join('   ');
   }
   plan.onpointerdown = (e) => {
@@ -380,7 +382,7 @@ export function addRooms(page) {
   $('room-redo').onclick = () => step(future, past);
   $('room-try').onclick = async () => {
     if (!game.spots[id]) { page.say('This one isn\'t on a map, so there is no way to stand in it.', true); return; }
-    const spot = edit.openSpot(game, art, [...room().things]);
+    const spot = edit.openSpot(tiles(), art, [...room().things]);
     if (!spot) { page.say('There is nowhere to stand in this room yet.', true); return; }
     try {
       await page.visit(id, spot);

@@ -23,7 +23,7 @@ process.on('unhandledRejection', (e) => loose.push(e));
 function places(game) {
   return Object.entries(game.rooms).filter(([id]) => game.spots[id]).map(([room, def]) => {
     const open = [];
-    def.art.forEach((row, y) => [...row].forEach((ch, x) => { if (!game.tiles[ch].solid && !def.actors.some((a) => a.x === x && a.y === y)) open.push([x, y]); }));
+    def.art.forEach((row, y) => [...row].forEach((ch, x) => { if (!def.tiles[ch].solid && !def.actors.some((a) => a.x === x && a.y === y)) open.push([x, y]); }));
     return { room, open };
   }).filter((p) => p.open.length);
 }
