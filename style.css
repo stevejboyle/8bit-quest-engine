@@ -22,6 +22,9 @@ kbd { font: 600 13px/1 "Work Sans", system-ui, sans-serif; background: #fff; bor
 #dpad { width: 136px; height: 136px; position: relative; touch-action: none; }
 #dpad i { position: absolute; background: var(--glass); border-radius: 8px; inset: 0 46px; }
 #dpad i + i { inset: 46px 0; }
+/* A thumb seldom lands squarely on the pad, so it answers a little way past its edges too. The buttons beside it come first. */
+#dpad::before { content: ""; position: absolute; inset: -20px -8px -8px -20px; }
+.start, .ab { position: relative; z-index: 1; }
 #dpad::after { content: ""; position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #3b3539; left: 57px; top: 57px; z-index: 1; }
 #dpad[data-dir=up]::after { top: 24px } #dpad[data-dir=down]::after { top: 90px } #dpad[data-dir=left]::after { left: 24px } #dpad[data-dir=right]::after { left: 90px }
 #pads button { touch-action: none; }
@@ -87,6 +90,8 @@ h2 { margin: 0; font: 700 26px/1.1 "Pixelify Sans", "Courier New", monospace; co
 /* On a short screen the whole panel scrolls, under a room that stays put. */
 @media (max-height: 780px) and (min-width: 1001px) { #rooms { overflow: auto; } #drawer { flex: none; overflow: visible; } #sheet { position: sticky; top: 0; z-index: 1; } }
 @media (pointer: coarse) { #pads { display: flex; } #keys { display: none; } }
+/* Quick taps beside the buttons, or two thumbs at once, would zoom the page in the middle of a fight. Scrolling still works, and so does zooming the editor and the list of games. */
+@media (pointer: coarse) { #console { touch-action: pan-x pan-y; } }
 @media (max-width: 600px) { #games div { flex-basis: 100%; } main { padding: 0; } #console { border-radius: 0; height: 100dvh; padding: 10px; margin: 0; box-shadow: none; } h1 { font-size: 26px; } nav { gap: 6px; } nav button { padding: 0 10px; font-size: 14px; } #pads { padding: 0 4px; } #editor { border-radius: 0; } }
 /* A phone on its side, or a folding one opened up: the game in the middle, with the pad and buttons on either side of it.
    The sides are 150px wide, or less where that would make the game smaller than 342px. */

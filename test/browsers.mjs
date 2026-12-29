@@ -129,6 +129,15 @@ try {
     const now = await state(b);
     ok(now.x > was.x + 8, `walked ${now.x - was.x} pixels`); equal(now.held, false, 'buttons held');
   });
+  await check('touch: a thumb just past the edge of the pad still walks, and Start beside it still pauses', async () => {
+    const at = await state(b);
+    await b.press('#dpad', 300, -80, 0); await sleep(80);
+    const then = await state(b);
+    if (then.x >= at.x) throw new Error(`the hero didn't walk: ${at.x}, then ${then.x}`);
+    equal(then.held, false, 'still held');
+    await b.press('.start', 80); await sleep(300); equal((await state(b)).top === 'world', false, 'still playing');
+    await b.press('.start', 80); await sleep(300); equal((await state(b)).top, 'world', 'after Start again');
+  });
   await check('gamepad (pretend): walks, stops, and lets go when unplugged', async () => {
     await b.run(() => { const none = { pressed: false }; globalThis.fake = { buttons: Array(17).fill(none), axes: [-1, 0] }; Object.defineProperty(navigator, 'getGamepads', { value: () => [globalThis.fake], configurable: true }); });
     const was = await state(b); await sleep(300); const now = await state(b);
