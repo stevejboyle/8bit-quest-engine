@@ -1,4 +1,21 @@
-# What 1.0 has been tried on
+# What 1.x has been tried on
+
+## 1.1.0
+
+Checked on 2026-12-30 on a Mac. 1.0.4 is commit `5c62f60`.
+
+- All 396 tests of 1.0.4 still pass, 420 with the 24 new ones: 4 for room pictures, 17 for tilesets and 3 for the names of pages. The soak ran its 24 hours of simulated play with seed 1, and nothing went wrong. Both samples pass the check and build.
+- [Dwell Time, The Conspiratorium and Carlucci's](https://github.com/stevejboyle/8bit-quest-games), unchanged at commit `f5c4e70`, pass their 165 tests, checks and site build on this engine. Those play the games to their endings and open their old saves.
+- A made-up game of 345 bare rooms on 6 maps was opened in the desktop app's built-in browser, which is built on Chromium, and every room visited in one go:
+
+| | 1.0.4 | 1.1.0 |
+|---|---|---|
+| Pictures kept, by width, height and 4 bytes a dot | 135.7 MB | 7.9 MB |
+| The slowest room to draw | 2.2 ms | 0.5 ms |
+
+- In 1.1.0 each of those maps had its own tileset, with the same two characters. Each showed its own tiles. In the room editor, the brushes, painting, trying a room and undoing went by the right tileset.
+
+**Still open:** `npm run test:browser` wasn't run for this version. The memory of a real phone hasn't been measured, nor have Windows, a real gamepad, or Safari with another tab in front.
 
 ## 1.0.4
 
