@@ -2,6 +2,7 @@
 import { glyph } from './font.js';
 
 export const W = 256, H = 240, TILE = 16;
+const PICTURES = 40; // whole rooms kept drawn: about 20 of them, with two pictures each, in 8 MB
 
 // The NES master palette. Art refers to colours by these hex codes only.
 const NES = {
@@ -26,6 +27,7 @@ export class Gfx {
     this.sprites = sprites;
     this.palettes = palettes;
     this.cache = new Map();
+    this.pictures = new Map();
   }
 
   make(w, h) {
@@ -60,6 +62,23 @@ export class Gfx {
       x.fillRect(px, py, 1, 1);
     }
     this.cache.set(key, c);
+    return c;
+  }
+
+  // Big pictures, such as whole rooms. Only the ones used last are kept, or a long game would fill a phone's memory with them.
+  picture(key, w, h, paint) {
+    let c = this.pictures.get(key);
+    if (c) this.pictures.delete(key); // goes back in as the newest
+    else {
+      c = this.make(w, h);
+      paint(this.on(c.getContext('2d')));
+      if (this.pictures.size >= PICTURES) {
+        const [oldest, old] = this.pictures.entries().next().value;
+        this.pictures.delete(oldest);
+        old.width = old.height = 0; // Safari holds on to the memory of a canvas otherwise
+      }
+    }
+    this.pictures.set(key, c);
     return c;
   }
 
