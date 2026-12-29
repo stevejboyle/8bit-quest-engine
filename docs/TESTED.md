@@ -1,8 +1,18 @@
 # What 1.x has been tried on
 
+## 1.1.1
+
+Checked on 2026-12-29 on a Mac, in the desktop app's built-in browser, set to the size of a phone with a touch screen, both upright (390 by 760) and on its side (740 by 360).
+
+- A press just past each of the pad's four edges walks the hero that way and stops. Start beside it still pauses and plays on, and the page is no taller or wider than the screen.
+- The browser reports zooming as off for the whole console, and still on elsewhere on the page.
+- `npm run test:browser` has a new check for a thumb past the edge of the pad. It wasn't run, since no browser driver was set up.
+
+**Still open:** nobody has yet tried this on a real iPhone or in its simulator, which is where the zooming was reported. So the cause of it was read from the page and not seen happen.
+
 ## 1.1.0
 
-Checked on 2026-12-30 on a Mac. 1.0.4 is commit `5c62f60`.
+Checked on 2026-12-29 on a Mac. 1.0.4 is commit `5c62f60`.
 
 - All 396 tests of 1.0.4 still pass, 420 with the 24 new ones: 4 for room pictures, 17 for tilesets and 3 for the names of pages. The soak ran its 24 hours of simulated play with seed 1, and nothing went wrong. Both samples pass the check and build.
 - [Dwell Time, The Conspiratorium and Carlucci's](https://github.com/stevejboyle/8bit-quest-games), unchanged at commit `f5c4e70`, pass their 165 tests, checks and site build on this engine. Those play the games to their endings and open their old saves.
