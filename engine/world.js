@@ -36,7 +36,7 @@ export class World {
     this.shake = 0;
     this.fallen = {};      // beaten enemies, by room. They stay down for a while
     this.trail = [];       // rooms visited, latest first
-    this.notices = new Notices();
+    this.notices = new Notices(this.game.names);
     this.player = new Player(this);
     this.pets = new Pets(this);
     const { moved, lost } = fit(game, state);

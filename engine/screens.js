@@ -163,7 +163,7 @@ export function addScreens(engine, game, slot = new SaveSlot('quest-save:' + gam
             g.sprite(d.sprite, d.pal, 24, 78 + i * 20);
             g.text(d.label.slice(0, 23 - n.length) + n, 48, 82 + i * 20);
           });
-        } else drawPages(g, this.sheets, this.leaf, this.page === 'journal' ? 'Journal' : 'Evidence');
+        } else drawPages(g, this.sheets, this.leaf, game.names[this.page]);
         g.text(this.note || (this.many ? `< > ${map ? 'floors' : 'more'}   ${up}` : up), 24, 206, this.note ? 0x2a : 0x10);
         g.text('A save     START return', 24, 218, 0x10);
         return;

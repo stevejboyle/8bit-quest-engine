@@ -55,13 +55,16 @@ export function drawPages(g, pages, page, title, down = 0, none = 'Nothing yet')
 
 // A strip along the bottom of the room, when a quest is added or finished, or a clue is found. It waits for any talking to end.
 const SHOWN = 170;
-const NEWS = { open: ['New in your journal', 0x28, 'ok'], done: ['Quest done', 0x2a, 'secret'], clue: ['New evidence', 0x28, 'ok'] };
+const NEWS = { open: (names) => [`New in your ${names.journal.toLowerCase()}`, 0x28, 'ok'], done: () => ['Quest done', 0x2a, 'secret'], clue: (names) => [`New ${names.evidence.toLowerCase()}`, 0x28, 'ok'] };
+// What the two pages are called, unless the game says otherwise. The longest name still fits the notice.
+export const NAMES = { journal: 'Journal', evidence: 'Evidence' }, NAME_WIDTH = 16;
 export class Notices {
-  constructor() { this.list = []; }
+  constructor(names = NAMES) { this.names = names; this.list = []; }
   add(id, to, title) {
     // Asked and finished in one go is one piece of news.
     this.list = this.list.filter((n) => n.id !== id || n.t);
-    this.list.push({ id, title, head: NEWS[to][0], code: NEWS[to][1], sound: NEWS[to][2], t: 0 });
+    const [head, code, sound] = NEWS[to](this.names);
+    this.list.push({ id, title, head, code, sound, t: 0 });
   }
   update(w) { const n = this.list[0]; if (!n) return; if (!n.t++) w.sfx(n.sound); if (n.t > SHOWN) this.list.shift(); }
   draw(g) {

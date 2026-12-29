@@ -80,6 +80,8 @@ More lines for this block, all optional:
 | `snow` | Snow falls on the title and the ending |
 | `fallen "Text"` | A line for the screen after a fall |
 | `clock` | Time passes, with day and night. See [Time and weather](#time-and-weather) |
+| `journal "Notebook"` | Another name for the [journal](#the-quest-journal), up to 16 letters. The notice then says "New in your notebook" |
+| `evidence "Findings"` | Another name for the [evidence](#evidence), up to 16 letters. The notice then says "New findings" |
 
 ### Saying which engine a game needs
 
@@ -156,6 +158,26 @@ room hall like=cross doors=left,down         // closes the other sides
 ```
 
 `like=` can also name another room, and copies only its art. Closed doors are filled with the tile in the top left corner, or use `wall=X`. `doors=none` closes them all. `flip=across`, `flip=down` or `flip=both` turns the layout around first.
+
+### Tiles for one map only
+
+A tile is named by one character, so a big game runs out of them. A `tileset` holds more, for the maps that ask for it:
+
+```
+tileset desert
+  tile # tSand palette=sand solid
+  tile . tDune palette=sand
+
+map tombs "The Tombs" tileset=desert
+  row gate hall
+```
+
+- Rooms on that map can use its tiles, and all the usual ones. If both have the same character, the tileset's own counts there. So `#` can be sand here and ice on the next map.
+- A `layout` can use tiles from any tileset. Two maps can share one, and each shows it in its own tiles. Every map that uses it needs to have all of its characters.
+- A map has one tileset, and several maps can have the same one.
+- A scene can be played anywhere, so to `change` the ground to such a tile there, say where: `change 3 4 "#" in hall`.
+
+A game that uses this needs `engine 1.1`. See [Saying which engine a game needs](#saying-which-engine-a-game-needs).
 
 ### Dungeons
 
@@ -719,7 +741,7 @@ sprite king1 mirror                // draw the left half only
 tile ~ tWater1 tWater2 palette=water solid low
 ```
 
-Characters and tiles are 16 by 16. Two pictures on a tile animate it. `solid` blocks walking, and `low` lets shots fly over. `water` can be sailed and bridged by the ladder, `gap` only bridged, `dock` is where the raft leaves from, and `glow` gives light in dark rooms. Characters can have one sprite (`elder`) or three (`folkDown`, `folkUp`, `folkSide`).
+Characters and tiles are 16 by 16. Two pictures on a tile animate it. `solid` blocks walking, and `low` lets shots fly over. `water` can be sailed and bridged by the ladder, `gap` only bridged, `dock` is where the raft leaves from, and `glow` gives light in dark rooms. To use a character again on another map, see [Tiles for one map only](#tiles-for-one-map-only). Characters can have one sprite (`elder`) or three (`folkDown`, `folkUp`, `folkSide`).
 
 Colours are codes from the console's fixed palette. The second digit is the hue, and the first is how light it is, from 0 (dark) to 3 (pale). Usable codes are 00 to 0C, 10 to 1C, 20 to 2C and 31 to 3C, plus 0F black and 2D dark grey.
 

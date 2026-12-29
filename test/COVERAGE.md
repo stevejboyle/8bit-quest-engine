@@ -44,6 +44,9 @@ Each line is a rule of play, a way it could go wrong, and the test that would no
 | Endings | A game that saves as it ends can be left without its ending (1.0.2) | `decision: one that saves and ends the game shows its ending, whenever the page is closed` |
 | Out of sight | The game goes on while the page is hidden, or makes up for the time after (1.0.2) | `out of sight, the game stands still, and makes up for nothing afterwards` |
 | Keyboard | Enter on a number pad does nothing, presses twice, or takes a key that the page's own buttons need (1.0.4) | `ENG-003: ` |
+| Tilesets | One map's tiles turn up on another, in walking, changed ground, false walls, light, the chart or the checks (1.1.0) | `tileset: ` |
+| Names of pages | A game's own name is missing somewhere, or a game without one changes (1.1.0) | `names: ` |
+| Room pictures | A long game fills the memory of a phone, or the room on screen is dropped (1.1.0) | `pictures: ` |
 | Gamepad | Unplugged, it leaves a button down, presses twice, or takes held keys with it (1.0.2) | `gamepad (pretend): unplugged at any moment, it lets go, repeats nothing, and the keyboard carries on` |
 | Starting over | The old game acts on the new one, or the screen stays dark | `the old game can't reach into the new one`, `a fade always ends, even if what it was for goes wrong` |
 | Saves | Closing the page in the middle of a scene loses or repeats part of it | `closing the page: a script that saves halfway never loses its later lines, or repeats its earlier ones`, `closing the page: with autosave on, a scene that goes on in another room is never cut short` |

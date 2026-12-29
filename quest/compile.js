@@ -12,7 +12,7 @@ import { tools } from '../engine/tools.js';
 import { WEATHERS } from '../engine/sky.js';
 import { nameAll } from '../engine/saves.js';
 import { must } from '../engine/events.js';
-import { NOTE_WIDTH, TITLE_WIDTH } from '../engine/journal.js';
+import { NOTE_WIDTH, TITLE_WIDTH, NAMES, NAME_WIDTH } from '../engine/journal.js';
 import { CLUE_LINES } from '../engine/evidence.js';
 import { HEADING_WIDTH } from '../engine/terminal.js';
 import { wrap, fold } from '../engine/ui.js';
@@ -142,7 +142,7 @@ export function compile(files) {
   // Whether something is missing. If a block that couldn't be read may have been it, this gives up quietly instead.
   const missing = (kind, id) => { if (nodes[kind].has(id)) return false; if (lost.has(id)) echo(); return true; };
 
-  const game = { title: '', sprites: {}, palettes: {}, tiles: {}, tilesets: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {}, quests: {}, clues: {}, terminals: {} };
+  const game = { title: '', sprites: {}, palettes: {}, tiles: {}, names: { ...NAMES }, tilesets: {}, items: {}, shots: {}, songs: {}, sfx: {}, maps: {}, rooms: {}, scenes: {}, enemies: {}, quests: {}, clues: {}, terminals: {} };
   const reads = new Map(), writes = new Set(), ids = new Set(), wantIds = [], places = [], changed = new Set(), begun = new Set(), clued = new Set();
   let here = null; // the room being read
   let clockLost = !gameNode.at; // whether a mistake hides if the game has a clock
@@ -166,7 +166,7 @@ export function compile(files) {
     },
     item: (id) => game.items[id],
     // `room` is whose tiles to look among. Without one, as in a scene, it could be played anywhere, so only the tiles that every room has will do.
-    needTile(ch, n, room = here) { if (!Object.hasOwn(tilesOf(room), ch)) noTile(ch, n, `There is no tile "${ch}".`, room); },
+    needTile(ch, n, room) { if (!Object.hasOwn(tilesOf(room || here), ch)) noTile(ch, n, `There is no tile "${ch}".`, room || here); },
     changes(room) { changed.add(room || here); },
     needId(id, n) { wantIds.push([id, n]); },
     readsVar(v, n) { if (!reads.has(v)) reads.set(v, n); },
@@ -797,7 +797,14 @@ export function compile(files) {
   // ---- the game block ----
   if (!gameNode.broken) attempt(() => { game.title = line(gameNode).texts[0] || fail(gameNode, 'Give the game a title in quotes.'); });
   game.hero = { pal: 'hero', swordPal: 'steel', weapon: 'sword', shield: 1, wakes: 6 };
+  // What the journal and the evidence are called in this game.
+  const named = (page) => (c) => {
+    const { texts, words } = line(c);
+    if (texts.length !== 1 || words.length || !texts[0].trim() || texts[0].length > NAME_WIDTH) fail(c, `Write it with a name of ${NAME_WIDTH} letters or fewer, such as: ${page} "${page === 'journal' ? 'Notebook' : 'Findings'}"`);
+    game.names[page] = texts[0];
+  };
   children(gameNode, {
+    journal: named('journal'), evidence: named('evidence'),
     engine: (c) => { if (c.tokens.length !== 2 || !isVersion(c.tokens[1].word)) fail(c, `Write the engine version this game needs, such as: engine ${VERSION.replace(/\.0$/, '')}`); }, // tooOld has compared it
     subtitle: (c) => { game.subtitle = line(c).texts[0] || ''; },
     music: (c) => { game.titleMusic = c.tokens[1]?.word; ctx.need('song', game.titleMusic, c); },
