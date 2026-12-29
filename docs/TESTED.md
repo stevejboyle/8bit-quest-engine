@@ -1,5 +1,15 @@
 # What 1.0 has been tried on
 
+## 1.0.5
+
+Checked on 2026-12-29 on a Mac, in the desktop app's built-in browser, set to the size of a phone with a touch screen, both upright (390 by 760) and on its side (740 by 360).
+
+- A press just past each of the pad's four edges walks the hero that way and stops. Start beside it still pauses and plays on, and the page is no taller or wider than the screen.
+- The browser reports zooming as off for the whole console, and still on elsewhere on the page.
+- `npm run test:browser` has a new check for a thumb past the edge of the pad. It wasn't run, since no browser driver was set up.
+
+**Still open:** nobody has yet tried this on a real iPhone or in its simulator, which is where the zooming was reported. So the cause of it was read from the page and not seen happen.
+
 ## 1.0.4
 
 Checked on 2026-12-27 on a rented Linux machine with 4 cores, against an independent review of 1.0.3. The new tests were first run on 1.0.3, commit `2ae58a5`.
